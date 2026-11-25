@@ -84,6 +84,12 @@ content has to fit, and proves that shape on one real concept before anything gr
   Rationale: the checker requires every local source in the map to exist, which prevents citing
   notes that have not been written. Plan 2 was updated to say so.
   Date: 2026-11-25
+- Decision (user): publish the repository. Seihou's `git-init` module was re-applied with
+  `git.createGithub=true` and `git.initialCommit=false` (the repository already had history, and the
+  module's commit step would otherwise have committed with a non-conventional message). It created
+  the private `shinzui/graphql-serving-patterns` and pushed `master`. `mori.dhall` now names the
+  GitHub repository.
+  Date: 2026-11-25
 - Decision (user): no CI for now. The workflow `.github/workflows/serving-patterns.yml` was removed
   before the first push, so nothing runs on GitHub. Run `just check-docs` and `just test-checks`
   locally.

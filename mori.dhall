@@ -16,7 +16,11 @@ in  Schema.Project::{
       , owners = [ "shinzui" ]
       }
     , repos =
-      [ Schema.Repo::{ name = "graphql-serving-patterns", localPath = Some "." }
+      [ Schema.Repo::{
+        , name = "graphql-serving-patterns"
+        , github = Some "shinzui/graphql-serving-patterns"
+        , localPath = Some "."
+        }
       ]
     , dependencies =
       [ "shinzui/okf-profiles"

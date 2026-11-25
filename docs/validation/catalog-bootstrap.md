@@ -22,7 +22,8 @@ Recorded for `docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-base
 
 `mori identity mint --write` assigned stable ID `project_01m8ag8tmrehpbmtw8m7n92842`.
 `mori register --local` registered `shinzui/graphql-serving-patterns` in the local registry only.
-Nothing was published to a shared registry, and the repository has no remote.
+Nothing was published to a shared registry. On 2026-11-25 the user had Seihou's `git-init` module
+create the private GitHub repository `shinzui/graphql-serving-patterns` and push `master`.
 
 ```text
 $ mori path mori://shinzui/graphql-serving-patterns/docs/getting-started
