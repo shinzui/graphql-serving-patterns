@@ -21,6 +21,11 @@ provenance:
       at: 2026-11-25T23:30:33Z
       mode: "update"
       note: "Remove the CI workflow before the first push; CI deferred by the user."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-25T23:37:04Z
+      mode: "update"
+      note: "Correct the application-guide count to seven."
 ---
 
 # Bootstrap the OKF catalog contract and source-to-baseline coverage map
@@ -296,7 +301,7 @@ coverage boundary:
 
 - the relevant Keiro book notes: DOC-7, DOC-8, DOC-10, DOC-11, DOC-13, DOC-14 and DOC-16, at minimum;
 - the planned notes of this repository's `book-notes/` bundle;
-- the eight application guides about the book (the six named in Context, plus
+- the seven application guides about the book (the five named in Context, plus
   `…/docs/subscription-flow-implementation` and `…/docs/service-architecture-blueprint`);
 - one row per upstream area: gateway runtime and transports, federation and stitching delegation,
   gateway subscriptions, Pothos core and plugins (federation, relay, dataloader, errors, complexity,

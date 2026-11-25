@@ -10,6 +10,12 @@ provenance:
     model: "claude-opus-5-5"
     harness: "claude-code"
     at: 2026-11-25T23:07:47Z
+  revisions:
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-25T23:37:04Z
+      mode: "update"
+      note: "Name the upstream commit beside each corpus wrapper commit."
 ---
 
 # Document schema composition and in-process execution patterns
@@ -94,7 +100,7 @@ Terms in plain language:
 The upstream sources, read on disk through Mori:
 
 - **Hive Gateway**, `mori://graphql-hive/gateway`, checkout `/Users/shinzui/Keikaku/hub/graphql/gateway-project/gateway`,
-  revision `01e2ea4e` on 2026-11-25. Its transport interface is in
+  revision `01e2ea4e` on 2026-11-25 (a corpus wrapper commit; the upstream commit is `61ba30d4`). Its transport interface is in
   `packages/transports/common/src/types.ts`: a transport is a `getSubgraphExecutor(opts)` function
   returning an `Executor`, and `opts` carries `subgraphName` and the subgraph schema. The `transports`
   and `transportEntries` options are documented in `packages/runtime/src/types.ts` (around lines
@@ -108,7 +114,7 @@ The upstream sources, read on disk through Mori:
   This is source evidence for in-process execution at the stitching level. Execution through
   `createGatewayRuntime` with a custom transport is **not** yet shown.
 - **Pothos**, `mori://hayes/pothos`, checkout `/Users/shinzui/Keikaku/hub/graphql/pothos-project/pothos`,
-  revision `ddd8d00c`:
+  revision `ddd8d00c` (a corpus wrapper commit; the upstream commit is `ea2666f3`):
   - `packages/plugin-federation/README.md` and `src/schema-builder.ts`: `asEntity`, `externalRef`,
     `toSubGraphSchema` adds the Federation v2 `@link`, `_service` and `_entities`. `_entities` calls
     `resolveReference` once per representation, and it imports `@apollo/subgraph/dist/types.js`;
@@ -134,6 +140,21 @@ No local ADR besides 0001 and 0002 from the bootstrap applies.
 
 
 ### M1 — Entity ownership, the node hub, and request context
+
+First correct the revision rule in `serving-patterns/architecture/authoring-contract.md`. Its example,
+Hive Gateway at `01e2ea4e`, is a commit of the local corpus wrapper repository, which vendors upstream
+as a Git subtree. Nobody can look that hash up upstream. Change the rule so that evidence names the
+upstream commit and may add the wrapper commit. Find the upstream commit in the wrapper's subtree
+history, for example:
+
+```bash
+git -C /Users/shinzui/Keikaku/hub/graphql/gateway-project log --format='%h %s' --grep="^Add '" --grep="^Merge commit '" -3
+```
+
+On 2026-11-25 that gave `61ba30d4e2d197ab3840f69dfd24e8d5cb9b5439` for Hive Gateway,
+`ea2666f3b4accd13efeaee2857006f67437c3e1a` for Pothos and `d450b6ea2acb7594dc4135c359a8989bd85ba2ba`
+for GraphQL Yoga. Add an entry to `serving-patterns/architecture/log.md` with `okf log add`, and run
+`just check-docs`. This strengthens the contract; do not change the checker's existing rules.
 
 Write `serving-patterns/composition/entity-ownership-and-the-node-hub.md`. It recommends the
 following:

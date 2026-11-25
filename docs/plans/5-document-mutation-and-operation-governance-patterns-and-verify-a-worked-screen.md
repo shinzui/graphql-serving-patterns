@@ -10,6 +10,12 @@ provenance:
     model: "claude-opus-5-5"
     harness: "claude-code"
     at: 2026-11-25T23:07:47Z
+  revisions:
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-25T23:37:04Z
+      mode: "update"
+      note: "Name the upstream commit beside each corpus wrapper commit."
 ---
 
 # Document mutation and operation-governance patterns and verify a worked screen
@@ -112,9 +118,9 @@ in this repository's `book-notes/mutation-results-and-visibility.md`.
 
 Upstream sources, through Mori:
 
-- **Pothos** errors plugin, `mori://hayes/pothos` at revision `ddd8d00c`, `packages/plugin-errors/README.md`;
+- **Pothos** errors plugin, `mori://hayes/pothos` at revision `ddd8d00c` (a corpus wrapper commit; the upstream commit is `ea2666f3`), `packages/plugin-errors/README.md`;
 - **Pothos** complexity plugin, `packages/plugin-complexity/README.md`;
-- **Hive Gateway** persisted documents, `mori://graphql-hive/gateway` at `01e2ea4e`,
+- **Hive Gateway** persisted documents, `mori://graphql-hive/gateway` at `01e2ea4e` (a corpus wrapper commit; the upstream commit is `61ba30d4`),
   `packages/runtime/src/persistedDocumentsCache.ts` and the `persistedDocuments` option in
   `packages/runtime/src/types.ts` (including `allowArbitraryDocuments`);
 - **Relay**'s persisted-query support, cited as ADR `docs/adr/0002-source-relay-guidance.md` directs.

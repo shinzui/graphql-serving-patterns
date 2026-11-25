@@ -10,6 +10,12 @@ provenance:
     model: "claude-opus-5-5"
     harness: "claude-code"
     at: 2026-11-25T23:07:47Z
+  revisions:
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-25T23:37:04Z
+      mode: "update"
+      note: "Name the upstream commit beside each corpus wrapper commit."
 ---
 
 # Document query-first read and live-screen subscription patterns
@@ -126,14 +132,14 @@ invalidation default where owners can push, and keeps that default as the fallba
 
 Upstream evidence, on disk through Mori:
 
-- **Hive Gateway**, `mori://graphql-hive/gateway` at revision `01e2ea4e`:
+- **Hive Gateway**, `mori://graphql-hive/gateway` at revision `01e2ea4e` (a corpus wrapper commit; the upstream commit is `61ba30d4`):
   `packages/federation/tests/subscription.test.ts` runs a subscription whose root field
   (`commentAdded`) lives in one subgraph while entity fields (`post { title }`) resolve from another,
   with in-process executors. `packages/runtime/tests/subscriptions.test.ts` and
   `packages/runtime/src/getGraphQLWSOptions.ts` cover the runtime's subscription transports.
-- **Pothos**, `mori://hayes/pothos` at `ddd8d00c`: `packages/plugin-dataloader/README.md` and
+- **Pothos**, `mori://hayes/pothos` at `ddd8d00c` (a corpus wrapper commit; the upstream commit is `ea2666f3`): `packages/plugin-dataloader/README.md` and
   `packages/plugin-relay/README.md`, for connections.
-- **GraphQL Yoga**, `mori://graphql-hive/graphql-yoga` at `b15e9cbd`, for GraphQL over SSE.
+- **GraphQL Yoga**, `mori://graphql-hive/graphql-yoga` at `b15e9cbd` (a corpus wrapper commit; the upstream commit is `d450b6ea`), for GraphQL over SSE.
 - **Backend pagination**: `mori://shinzui/relay-pagination` (Relay-compliant keyset pagination for
   Servant/hasql services).
 

@@ -20,6 +20,11 @@ provenance:
       at: 2026-11-25T23:30:33Z
       mode: "update"
       note: "Remove the CI workflow before the first push; CI deferred by the user."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-25T23:37:04Z
+      mode: "implement"
+      note: "Re-verify EP-1 against the tree; fix field name and chapter drift; map corpus wrapper commits to upstream commits."
 ---
 
 # Bootstrap a book-aligned GraphQL serving pattern catalog
@@ -102,9 +107,12 @@ validated: the PDF's SHA-256 is
 `mori://shinzui/keiro-runtime-business-application-patterns/docs/book-validation`. That catalog's
 chapter notes (`…/docs/book-*`, handles DOC-1 to DOC-17) are cited for general claims. EP-2 adds notes
 only for the GraphQL passages those notes summarize briefly or label as adaptations: chapters 7, 8,
-11, 13 and 14.
+10, 11, 13 and 14.
 
-No local ADRs exist at creation. These cross-repository decisions were consulted:
+No local ADRs existed at creation. EP-1 has since recorded
+[ADR 0001](../adr/0001-ground-serving-patterns-in-the-book-and-upstream-sources.md) (catalog boundary,
+source layers, the book stance) and [ADR 0002](../adr/0002-source-relay-guidance.md) (Relay sourcing).
+These cross-repository decisions were consulted:
 
 - `mori://shinzui/keiro-runtime-patterns/okf/adrs/concepts/ADR-6`: one normative owner per topic;
 - `mori://shinzui/keiro-runtime-patterns/okf/adrs/concepts/ADR-8`: an isolated catalog, a shared
@@ -165,13 +173,28 @@ cycle.
 Later children add concepts, DocRefs and source-map rows through that contract. They never redefine
 metadata or weaken the checker.
 
-**Pattern relationships.** Every pattern names its nearest baseline in `runtime_baseline`, and a
-`relationship` of `supplements`, `diverges` or `gap`, as in the Keiro catalog. A baseline is either an
-upstream source at an exact revision (for example `mori://graphql-hive/gateway` at `01e2ea4e`,
-`mori://hayes/pothos`) or a Keiro catalog pattern. Inherited topics stay as source-map rows only.
-Relay's source is not in the Mori corpus at creation. EP-1 decides whether to ask for it to be added or
-to cite relay.dev and the specifications by URL and retrieval date. EP-1 records the choice as an
-ADR.
+**Pattern relationships.** Every pattern names its nearest baseline in the `baseline` frontmatter
+field (a `mori://` URI or a specification URL; the checker enforces it), and a `relationship` of
+`supplements`, `diverges` or `gap`. A baseline is either an upstream source at an exact revision or a
+Keiro catalog pattern. Inherited topics stay as source-map rows only.
+
+**Upstream revisions.** The Mori corpus holds each upstream project as a Git subtree inside a local
+wrapper repository. The short hashes the plans cite are wrapper commits, which nobody can look up
+upstream. Evidence must name the upstream commit, and may add the wrapper commit:
+
+| Source | Upstream commit | Corpus wrapper commit | Source root in the wrapper |
+|---|---|---|---|
+| `mori://graphql-hive/gateway` | `61ba30d4e2d197ab3840f69dfd24e8d5cb9b5439` | `01e2ea4e` | `gateway/` |
+| `mori://hayes/pothos` | `ea2666f3b4accd13efeaee2857006f67437c3e1a` | `ddd8d00c` | `pothos/` |
+| `mori://graphql-hive/graphql-yoga` | `d450b6ea2acb7594dc4135c359a8989bd85ba2ba` | `b15e9cbd` | `graphql-yoga/` |
+
+The upstream commits come from each wrapper's subtree history (`git log --grep "Add '"` and the latest
+subtree merge), read on 2026-11-25. Re-read them if a wrapper moves. The authoring contract still gives
+a wrapper commit as its example; see Progress.
+
+**Relay.** Relay's source is not in the Mori corpus. ADR 0002 settles it: server expectations cite
+Relay's specifications by URL with the date read, and a pattern that needs client-runtime behavior is
+a `gap` until the user adds `facebook/relay` to the corpus.
 
 **Book layer (owner EP-2).** EP-2 owns `book-notes/` and its validation record. Others cite its `DOC-N`
 handles, or the Keiro catalog's, never the PDF directly.
@@ -195,15 +218,33 @@ fields live in different subgraphs with in-process executors. Then it records a 
 of query, attachment and change, showing that initial-snapshot attachment loses no update. The Keiro
 catalog's `scripts/check-screen-handoff.py` is the precedent.
 
-**ADRs.** EP-1 records the catalog boundary and source layering, and the Relay sourcing choice. EP-4
+**ADRs.** EP-1 recorded the catalog boundary and source layering (ADR 0001) and the Relay sourcing
+choice (ADR 0002). EP-4
 records the live-screen attachment rule. At completion, EP-5 distills the remaining durable decisions.
 
 ## Progress
 
-EP-1 is Complete as of 2026-11-25. The catalog validates with `just check-docs` (4 concepts, 36
-source-map rows), is registered locally with Mori, and has ADRs 0001 and 0002. EP-2 is ready to start.
-EP-3 can also start, since it soft-depends on EP-2. `just check-docs --complete` will pass only when
-EP-3 to EP-5 publish the planned destinations.
+EP-1 is Complete as of 2026-11-25, and its acceptance was re-verified against the working tree the
+same day:
+
+- `just check-docs` passes (4 concepts across 2 bundles, 36 source-map rows), with and without a Git
+  base, and `mori validate` reports no violations;
+- `just test-checks` passes all ten rejection fixtures;
+- `just check-docs --complete` fails on the first planned row, as intended until EP-3 to EP-5 publish;
+- the four concept URIs and all 19 first-party `mori://shinzui/…` URIs in the source map resolve with
+  `mori path`. Scoped upstream package URIs still do not resolve with the installed Mori;
+- `okf-profiles` v0.25.0 is still the latest tag, and the corpus revisions are unchanged;
+- the 30 planned source-map rows point at the nine destination files that EP-3, EP-4 and EP-5 name;
+- `master` matches `origin/master` on the private GitHub repository. There is no CI.
+
+One correction is open before any pattern cites upstream evidence: the authoring contract's example
+revision (`01e2ea4e`) is a corpus wrapper commit. EP-3 M1 is the first consumer, so it changes the
+contract to require the upstream commit (see Integration Points) before it publishes its first
+pattern. That strengthens the contract and does not weaken the checker.
+
+EP-2 is ready to start: the PDF's SHA-256 matches, and `pdftotext` and `pdftoppm` are installed. EP-3
+can also start, since it only soft-depends on EP-2. Nothing in EP-2 to EP-5 has been started, and no
+friction entries exist.
 
 ## Surprises & Discoveries
 
@@ -212,6 +253,19 @@ EP-3 to EP-5 publish the planned destinations.
 - 2026-11-25 (EP-1): Hive Gateway ships `@graphql-hive/router-runtime`, backed by the Hive Router query
   planner. EP-5's operations pattern should check whether it provides real plan artifacts before
   settling for stitching delegation traces.
+
+- 2026-11-25 (verification): the revisions cited for Hive Gateway, Pothos and Yoga (`01e2ea4e`,
+  `ddd8d00c`, `b15e9cbd`) are commits of the local corpus wrapper repositories, not upstream commits.
+  Each wrapper vendors upstream as a Git subtree one directory down. Integration Points now maps each to
+  its upstream commit, and plans 3 to 5 were updated. This affects every Evidence section in EP-3 to
+  EP-5.
+- 2026-11-25 (verification): three statements had drifted from what EP-1 built, and were corrected. This
+  plan named the baseline field `runtime_baseline` (the contract and checker use `baseline`). It omitted
+  chapter 10 from EP-2's scope (EP-2 and the validation record include it). EP-1's plan said eight
+  application guides, where seven exist and seven are mapped.
+- 2026-11-25 (verification): `examples/discussion-on-a-document.md` has no source-map row yet. EP-5 adds
+  it with the worked screen. The `unfinished coverage` fixture stays weak until a row is first
+  published, which EP-3 M1 will do.
 
 ## Decision Log
 
