@@ -113,7 +113,7 @@ No local ADRs exist at creation. These cross-repository decisions were consulted
 
 | # | Title | Path | Hard Deps | Soft Deps | Status |
 |---|-------|------|-----------|-----------|--------|
-| 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | Not Started |
+| 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | In Progress |
 | 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Not Started |
 | 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Not Started |
 | 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Not Started |

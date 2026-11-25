@@ -1,0 +1,32 @@
+name: GraphQL serving patterns
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: DeterminateSystems/nix-installer-action@v17
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Validate catalog
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ -n "$BASE_REF" && "$BASE_REF" != "0000000000000000000000000000000000000000" ]]; then
+            args+=("$BASE_REF")
+          fi
+          nix shell github:shinzui/okf/e0dd9e3047285caff6c4c4d9c6aee06e6ebb31b7#okf-cli \
+            nixpkgs#dhall nixpkgs#dhall-json nixpkgs#just \
+            -c just check-docs "${args[@]}"
+          nix shell github:shinzui/okf/e0dd9e3047285caff6c4c4d9c6aee06e6ebb31b7#okf-cli \
+            nixpkgs#dhall nixpkgs#dhall-json \
+            -c python3 scripts/test-catalog-checks.py

@@ -10,6 +10,12 @@ provenance:
     model: "claude-opus-5-5"
     harness: "claude-code"
     at: 2026-11-25T23:07:47Z
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-25T23:23:20Z
+      mode: "implement"
+      note: "Implement M1: profiles pinned at okf-profiles v0.25.0, manifest, checker, rejection fixtures, CI, local Mori registration."
 ---
 
 # Bootstrap the OKF catalog contract and source-to-baseline coverage map
@@ -37,9 +43,11 @@ content has to fit, and proves that shape on one real concept before anything gr
 
 ## Progress
 
-- [ ] M1: A small profiled catalog with two bundles (`serving-patterns/` and `book-notes/`) is
-      discoverable through Mori and passes `just check-docs`. Disposable fixtures show that a
-      missing required field and a broken local link each make the check fail.
+- [x] M1: A small profiled catalog with two bundles (`serving-patterns/` and `book-notes/`) is
+      discoverable through Mori and passes `just check-docs`. Accepted 2026-11-25: two concepts pass
+      strict validation, both URIs resolve with `mori path`, and eight rejection fixtures (including
+      missing field, broken link, stale index, unlogged change, and direct PDF citation) fail for the
+      expected reason. Evidence: `docs/validation/catalog-bootstrap.md`.
 - [ ] M2: The source map gives every listed source a disposition. The authoring contract defines the
       pattern shape and the book-versus-upstream rules. Local ADRs 0001 (catalog boundary and source
       layering) and 0002 (how Relay is sourced) are accepted.
@@ -47,7 +55,11 @@ content has to fit, and proves that shape on one real concept before anything gr
 
 ## Surprises & Discoveries
 
-(None yet.)
+- The v0.25.0 pattern profile requires the `getting-started` concept to be type `Navigation` at the
+  bundle root, and every other pattern concept to live in a subdirectory (`pathPattern "*/**"`).
+  M1 used that shape.
+- A fixture that edits `mori.dhall` must re-run `dhall format`, or `dhall freeze --check` rejects the
+  manifest before the check under test runs. `scripts/test-catalog-checks.py` does this.
 
 
 ## Decision Log
