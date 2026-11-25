@@ -16,8 +16,7 @@ Recorded for `docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-base
 - **mori-schema.** `mori.dhall` pins commit `1ed7527a9132dd3f4f2251c2ab7891fadb7006e8`
   (`sha256:30f64b8c…afa1`), the schema embedded in the installed Mori and used by
   `mori://shinzui/madoguchi` after `mori schema upgrade`. `mori validate` reports no violations.
-- **OKF CLI.** Installed `okf v0.13.0.0`, commit `e0dd9e3047285caff6c4c4d9c6aee06e6ebb31b7`. CI pins
-  the same commit.
+- **OKF CLI.** Installed `okf v0.13.0.0`, commit `e0dd9e3047285caff6c4c4d9c6aee06e6ebb31b7`.
 
 ## Discovery
 
@@ -52,8 +51,7 @@ PASS: missing pattern section rejected for the expected reason
 PASS: unlogged change rejected for the expected reason
 ```
 
-The CI workflow `.github/workflows/serving-patterns.yml` runs the same commands. It has not run,
-because the repository has no remote.
+There is no CI. A workflow was drafted and then removed before the first push, at the user's direction.
 
 ## M2: source map and authoring contract (2026-11-25)
 

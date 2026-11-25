@@ -16,6 +16,11 @@ provenance:
       at: 2026-11-25T23:23:20Z
       mode: "implement"
       note: "Implement M1: profiles pinned at okf-profiles v0.25.0, manifest, checker, rejection fixtures, CI, local Mori registration."
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-25T23:30:33Z
+      mode: "update"
+      note: "Remove the CI workflow before the first push; CI deferred by the user."
 ---
 
 # Bootstrap the OKF catalog contract and source-to-baseline coverage map
@@ -79,6 +84,11 @@ content has to fit, and proves that shape on one real concept before anything gr
   Rationale: the checker requires every local source in the map to exist, which prevents citing
   notes that have not been written. Plan 2 was updated to say so.
   Date: 2026-11-25
+- Decision (user): no CI for now. The workflow `.github/workflows/serving-patterns.yml` was removed
+  before the first push, so nothing runs on GitHub. Run `just check-docs` and `just test-checks`
+  locally.
+  Rationale: the CI setup is not decided yet.
+  Date: 2026-11-25
 - Decision: Cite Relay's server specifications by URL with a date read. Client-runtime claims wait for
   `facebook/relay` to be added to the Mori corpus, and are recorded as gaps until then (ADR 0002).
   Rationale: Relay's source is not in the corpus, and the server specifications are the contract a
@@ -96,7 +106,7 @@ of breakage. The source map is a 36-row coverage boundary whose planned destinat
 3 to 5. Durable decisions are in [ADR 0001](../adr/0001-ground-serving-patterns-in-the-book-and-upstream-sources.md)
 and [ADR 0002](../adr/0002-source-relay-guidance.md).
 
-Gaps: the CI workflow is committed but has never run, because the repository has no remote. The
+Gaps: there is no CI. The user deferred it, and the workflow was removed before the first push. The
 `unfinished coverage` fixture is weak until some row is published: today `--complete` fails on any
 planned row regardless. No friction entries were recorded.
 
@@ -231,8 +241,9 @@ Write `scripts/check-serving-patterns` (a shell wrapper) and `scripts/check-serv
 - optionally, given a Git base ref, that every changed concept has a change to its nearest `log.md`;
 - with `--complete`, that no source-map row is still `planned`.
 
-Add a `justfile` recipe `check-docs` and a CI workflow `.github/workflows/serving-patterns.yml`
-running the same recipe. The workflow is committed but not run, because there is no remote.
+Add a `justfile` recipe `check-docs`, and a `test-checks` recipe for the rejection fixtures. A CI
+workflow was written at first, then removed before the first push at the user's direction (CI is
+deferred). The checks run locally.
 
 Prove the shape on the one real concept before going further. In a temporary copy, delete a required
 frontmatter field and confirm a nonzero exit, then break a link and confirm another. Add those
@@ -371,7 +382,7 @@ create a GitHub repository or push. The user decides when the repository is publ
 ## Interfaces and Dependencies
 
 No prerequisite. This plan owns the profile descriptors, `mori.dhall`, the checker and its tests, the
-`check-docs` recipe and CI, `README.md`, the getting-started guide, the authoring contract, the source
+`check-docs` and `test-checks` recipes, `README.md`, the getting-started guide, the authoring contract, the source
 map, the empty `book-notes/` bundle with its validation-record stub, and ADRs 0001 and 0002. The
 validation interface is `just check-docs [BASE_REF] [--complete]`. Later plans must not weaken it.
 The sibling plans `docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md`,

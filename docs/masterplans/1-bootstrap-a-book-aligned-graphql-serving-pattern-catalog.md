@@ -15,6 +15,11 @@ provenance:
       at: 2026-11-25T23:28:05Z
       mode: "implement"
       note: "EP-1 Complete; registry and progress updated; EP-2 source-map rule cascaded."
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-25T23:30:33Z
+      mode: "update"
+      note: "Remove the CI workflow before the first push; CI deferred by the user."
 ---
 
 # Bootstrap a book-aligned GraphQL serving pattern catalog
@@ -52,7 +57,7 @@ This catalog cites them and adds only what the GraphQL edge decides.
 Included:
 
 - the shared OKF pattern profile and a book-notes bundle for the GraphQL passages of the book;
-- Mori registration, an authoring contract and a checker with CI;
+- Mori registration, an authoring contract and a checker (CI deferred);
 - a finite source map from book passages and upstream baselines to patterns;
 - four groups of patterns, and one worked screen with recorded evidence.
 
@@ -152,7 +157,8 @@ cycle.
 **Catalog contract (owner EP-1).** EP-1 owns:
 
 - `mori.dhall`, the profile descriptors `okf/serving-patterns.dhall` and `okf/book-notes.dhall`;
-- `scripts/check-serving-patterns`, the `just check-docs` recipe and CI;
+- `scripts/check-serving-patterns` and the `just check-docs` recipe. CI is deferred by the user
+  (2026-11-25), so the checks run locally;
 - `README.md`, `serving-patterns/getting-started.md`, `serving-patterns/architecture/source-map.md`
   and `serving-patterns/architecture/authoring-contract.md`.
 
@@ -220,6 +226,10 @@ EP-3 to EP-5 publish the planned destinations.
   design. Keiro ADR 0003's query-to-attachment gap must be closed explicitly.
   Date: 2026-11-25
 
+- Decision (user, 2026-11-25): no CI for now. The CI workflow was removed before the repository was
+  first pushed, and `just check-docs` and `just test-checks` run locally.
+  Rationale: the CI setup is not decided yet. A committed workflow would have run on the first push.
+  Date: 2026-11-25
 - Decision (user, 2026-11-25): the book is a grounding source, not a mandate. Patterns depart from it
   where it does not fit, and record the departure as `diverges` with its reason.
   Rationale: the book targets a single Java and PostgreSQL application. Federation, separately owned

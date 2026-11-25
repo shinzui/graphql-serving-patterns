@@ -20,7 +20,8 @@ the work.
 ## Validate and discover
 
 Prerequisites: OKF 0.13.0.0 or later with OKF 0.2 support, Dhall and `dhall-to-json`, Bun 1.4 or later,
-Python 3, Git and Just. Mori is needed only to refresh local discovery. CI pins OKF commit `e0dd9e30`.
+Python 3, Git and Just. Mori is needed only to refresh local discovery. The checks were last run with
+OKF commit `e0dd9e30`. There is no CI yet: run the checks locally before pushing.
 
 ```bash
 just check-docs
