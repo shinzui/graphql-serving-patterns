@@ -4,7 +4,7 @@ title: GraphQL serving patterns
 description: Choose composition, read, live-screen and mutation patterns for a GraphQL product API served over GraphQL-agnostic backend services.
 generated:
   by: process:claude-code
-  at: "2026-11-25T23:30:00Z"
+  at: "2026-11-25T23:45:00Z"
 resource: mori://shinzui/graphql-serving-patterns/docs/getting-started
 tags: [graphql, serving, navigation]
 status: current
@@ -50,5 +50,6 @@ catalog links to them and adds only what the GraphQL edge decides.
 
 ## Where to go next
 
-The authoring contract will explain how a pattern relates to its baseline. The source map will list
-every source this catalog draws on and where each one is covered. Both are being written.
+The [authoring contract](architecture/authoring-contract.md) explains how a pattern relates to its
+baseline and how to depart from the book. The [source map](architecture/source-map.md) lists every
+source this catalog draws on, its owner, and the pattern that covers it.

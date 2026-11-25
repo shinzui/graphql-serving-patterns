@@ -54,3 +54,36 @@ PASS: unlogged change rejected for the expected reason
 
 The CI workflow `.github/workflows/serving-patterns.yml` runs the same commands. It has not run,
 because the repository has no remote.
+
+## M2: source map and authoring contract (2026-11-25)
+
+```text
+$ just check-docs
+Catalog checks passed: 4 concepts across 2 bundles, 36 source-map entries.
+
+$ just check-docs --complete
+error: Unfinished coverage: mori://shinzui/keiro-runtime-business-application-patterns/docs/book-constraints-and-principles
+
+$ python3 scripts/test-catalog-checks.py
+PASS: … (the eight M1 cases)
+PASS: unfinished coverage rejected for the expected reason
+PASS: invalid disposition rejected for the expected reason
+```
+
+The `--complete` failure is expected until plans 3 to 5 publish their patterns. All 21 first-party
+`mori://shinzui/…` URIs cited by the source map, the authoring contract and getting-started resolve with
+`mori path`. The scoped upstream package URIs do not resolve with the installed `mori path`; they are
+used in their canonical form.
+
+Three rows were spot-checked against their sources:
+
+- **`book-event-materializer` (DOC-11 in the Keiro notes)**: the note states the preferred live query
+  sends an initial snapshot and then new snapshots (pp. 111–112). The row is `diverges` toward
+  query-first screens that keep the snapshot at attachment, which is a real departure from the book's
+  snapshot-only shape.
+- **`screen-data-query-first-rationale`**: the guide argues query-first rendering. The row is
+  `supplements`, because the catalog adds the attachment snapshot that closes the gap the guide leaves.
+- **`@graphql-tools/federation`**: `packages/federation/tests/subscription.test.ts` at `01e2ea4e` runs a
+  federated subscription across two in-process subgraphs. The row is `supplements` for entity resolution.
+  The runtime-transport level is a separate `gap` row on `@graphql-hive/gateway-runtime`, so neither row
+  claims more than the source shows.

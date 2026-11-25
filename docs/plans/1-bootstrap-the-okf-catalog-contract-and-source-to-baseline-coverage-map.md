@@ -48,9 +48,12 @@ content has to fit, and proves that shape on one real concept before anything gr
       strict validation, both URIs resolve with `mori path`, and eight rejection fixtures (including
       missing field, broken link, stale index, unlogged change, and direct PDF citation) fail for the
       expected reason. Evidence: `docs/validation/catalog-bootstrap.md`.
-- [ ] M2: The source map gives every listed source a disposition. The authoring contract defines the
-      pattern shape and the book-versus-upstream rules. Local ADRs 0001 (catalog boundary and source
-      layering) and 0002 (how Relay is sourced) are accepted.
+- [x] M2: The source map gives every listed source a disposition. The authoring contract defines the
+      pattern shape and the book-versus-upstream rules. Local ADRs 0001 and 0002 are accepted.
+      Accepted 2026-11-25: 36 source-map rows (9 book, 7 adaptation, 20 upstream, of which 6 inherited);
+      every first-party URI resolves with `mori path`; `just check-docs` passes; `--complete` fails on
+      the planned rows as intended; all ten rejection fixtures pass. Evidence:
+      `docs/validation/catalog-bootstrap.md`.
 
 
 ## Surprises & Discoveries
@@ -60,16 +63,42 @@ content has to fit, and proves that shape on one real concept before anything gr
   M1 used that shape.
 - A fixture that edits `mori.dhall` must re-run `dhall format`, or `dhall freeze --check` rejects the
   manifest before the check under test runs. `scripts/test-catalog-checks.py` does this.
+- Scoped upstream package URIs (for example
+  `mori://graphql-hive/gateway/packages/@graphql-hive/gateway-runtime`) are the registry's canonical
+  form, but the installed `mori path` cannot resolve them yet. The source map uses them anyway and
+  says so.
+- Hive Gateway ships `@graphql-hive/router-runtime`, a runtime backed by the Hive Router query
+  planner. That may answer plan 5's question about plan artifacts better than stitching delegation
+  traces. The source map routes it to the operations pattern.
 
 
 ## Decision Log
 
-(None yet.)
+- Decision: Rows for this repository's own book notes are added to the source map when each note is
+  published, not reserved in advance as `planned`.
+  Rationale: the checker requires every local source in the map to exist, which prevents citing
+  notes that have not been written. Plan 2 was updated to say so.
+  Date: 2026-11-25
+- Decision: Cite Relay's server specifications by URL with a date read. Client-runtime claims wait for
+  `facebook/relay` to be added to the Mori corpus, and are recorded as gaps until then (ADR 0002).
+  Rationale: Relay's source is not in the corpus, and the server specifications are the contract a
+  serving pattern needs.
+  Date: 2026-11-25
 
 
 ## Outcomes & Retrospective
 
-(To be filled during and after implementation.)
+Completed 2026-11-25. The catalog exists with two pinned profiles (`okf-profiles` v0.25.0), a valid
+and locally registered manifest (stable ID `project_01m8ag8tmrehpbmtw8m7n92842`), and four concepts:
+the getting-started entry, the authoring contract, the source map and the book validation record. One
+command, `just check-docs`, enforces the shape, and ten disposable fixtures prove it rejects each kind
+of breakage. The source map is a 36-row coverage boundary whose planned destinations are owned by plans
+3 to 5. Durable decisions are in [ADR 0001](../adr/0001-ground-serving-patterns-in-the-book-and-upstream-sources.md)
+and [ADR 0002](../adr/0002-source-relay-guidance.md).
+
+Gaps: the CI workflow is committed but has never run, because the repository has no remote. The
+`unfinished coverage` fixture is weak until some row is published: today `--complete` fails on any
+planned row regardless. No friction entries were recorded.
 
 
 ## Context and Orientation

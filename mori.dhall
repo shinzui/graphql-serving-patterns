@@ -57,6 +57,22 @@ in  Schema.Project::{
             Schema.DocLocation.LocalFile "serving-patterns/getting-started.md"
         }
       , Schema.DocRef::{
+        , key = "architecture-authoring-contract"
+        , kind = Schema.DocKind.Guide
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/architecture/authoring-contract.md"
+        }
+      , Schema.DocRef::{
+        , key = "architecture-source-map"
+        , kind = Schema.DocKind.Reference
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/architecture/source-map.md"
+        }
+      , Schema.DocRef::{
         , key = "book-validation"
         , kind = Schema.DocKind.Reference
         , audience = Schema.DocAudience.Module

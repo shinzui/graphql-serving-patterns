@@ -10,6 +10,12 @@ provenance:
     model: "claude-opus-5-5"
     harness: "claude-code"
     at: 2026-11-25T23:07:47Z
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-25T23:28:05Z
+      mode: "update"
+      note: "Add source-map rows per published note instead of flipping reserved rows."
 ---
 
 # Page-check the book's GraphQL and live-query passages
@@ -154,8 +160,10 @@ p. 112) as an image and inspect it visually, because layout can garble the text 
 Complete `book-notes/validation.md` with a table: claim, local treatment, book evidence (printed pages).
 Include a section listing where the book does not fit a federated GraphQL edge over separately owned
 services, with the page that shows the book's assumption. Examples: a single GraphQL service, one
-command processor, and a snapshot-only live query versus query-first screens. Update the source map's
-`book-notes/…` rows from `planned` to `published`.
+command processor, and a snapshot-only live query versus query-first screens. Add one source-map row
+per published note (layer `book`, owner `mori://shinzui/graphql-serving-patterns`), pointing at the
+pattern that will use it. The checker requires a cited local note to exist, so rows cannot be reserved
+before the note is written.
 
 
 ## Concrete Steps

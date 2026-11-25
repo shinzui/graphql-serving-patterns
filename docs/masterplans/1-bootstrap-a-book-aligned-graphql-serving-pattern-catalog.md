@@ -9,6 +9,12 @@ provenance:
     model: "claude-opus-5-5"
     harness: "claude-code"
     at: 2026-11-25T23:06:27Z
+  revisions:
+    - model: "claude-opus-5-5"
+      harness: "claude-code"
+      at: 2026-11-25T23:28:05Z
+      mode: "implement"
+      note: "EP-1 Complete; registry and progress updated; EP-2 source-map rule cascaded."
 ---
 
 # Bootstrap a book-aligned GraphQL serving pattern catalog
@@ -113,7 +119,7 @@ No local ADRs exist at creation. These cross-repository decisions were consulted
 
 | # | Title | Path | Hard Deps | Soft Deps | Status |
 |---|-------|------|-----------|-----------|--------|
-| 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | In Progress |
+| 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | Complete |
 | 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Not Started |
 | 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Not Started |
 | 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Not Started |
@@ -188,11 +194,18 @@ records the live-screen attachment rule. At completion, EP-5 distills the remain
 
 ## Progress
 
-No child plans started. The repository has the Seihou git and planning modules only.
+EP-1 is Complete as of 2026-11-25. The catalog validates with `just check-docs` (4 concepts, 36
+source-map rows), is registered locally with Mori, and has ADRs 0001 and 0002. EP-2 is ready to start.
+EP-3 can also start, since it soft-depends on EP-2. `just check-docs --complete` will pass only when
+EP-3 to EP-5 publish the planned destinations.
 
 ## Surprises & Discoveries
 
-(None yet.)
+- 2026-11-25 (EP-1): the checker requires a cited local source to exist, so EP-2 adds a source-map row
+  per note when it is published, rather than flipping reserved rows. EP-2's plan was updated.
+- 2026-11-25 (EP-1): Hive Gateway ships `@graphql-hive/router-runtime`, backed by the Hive Router query
+  planner. EP-5's operations pattern should check whether it provides real plan artifacts before
+  settling for stitching delegation traces.
 
 ## Decision Log
 
