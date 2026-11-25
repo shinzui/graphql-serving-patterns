@@ -107,7 +107,7 @@ validated: the PDF's SHA-256 is
 `mori://shinzui/keiro-runtime-business-application-patterns/docs/book-validation`. That catalog's
 chapter notes (`…/docs/book-*`, handles DOC-1 to DOC-17) are cited for general claims. EP-2 adds notes
 only for the GraphQL passages those notes summarize briefly or label as adaptations: chapters 7, 8,
-10, 11, 13 and 14.
+10, 11, 13 and 14, and the federation passage of chapter 15.
 
 No local ADRs existed at creation. EP-1 has since recorded
 [ADR 0001](../adr/0001-ground-serving-patterns-in-the-book-and-upstream-sources.md) (catalog boundary,
@@ -133,7 +133,7 @@ These cross-repository decisions were consulted:
 | # | Title | Path | Hard Deps | Soft Deps | Status |
 |---|-------|------|-----------|-----------|--------|
 | 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | Complete |
-| 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Not Started |
+| 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Complete |
 | 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Not Started |
 | 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Not Started |
 | 5 | Document mutation and operation-governance patterns and verify a worked screen | docs/plans/5-document-mutation-and-operation-governance-patterns-and-verify-a-worked-screen.md | EP-1; EP-4 M3 for M1; EP-3 and EP-4 for M2 | EP-2 | Not Started |
@@ -266,6 +266,14 @@ friction entries exist.
 - 2026-11-25 (verification): `examples/discussion-on-a-document.md` has no source-map row yet. EP-5 adds
   it with the worked screen. The `unfinished coverage` fixture stays weak until a row is first
   published, which EP-3 M1 will do.
+
+- 2026-11-25 (EP-2): the book does discuss federation, in chapter 15 (pp. 173–175): Apollo Federation
+  over services that each expose GraphQL, behind a router, for a query only. Earlier statements here and
+  in ADR 0001 that it has none were wrong. EP-2 added DOC-6 for it, and EP-3's composition patterns
+  diverge from that passage rather than from silence.
+- 2026-11-25 (EP-2): the book states the attach-before-act order only for the mutation result (p. 95),
+  and says a subscription tick per change is not guaranteed (p. 141). EP-4 must state the attachment
+  order for live screens itself.
 
 ## Decision Log
 

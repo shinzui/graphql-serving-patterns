@@ -16,6 +16,11 @@ provenance:
       at: 2026-11-25T23:28:05Z
       mode: "update"
       note: "Add source-map rows per published note instead of flipping reserved rows."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-25T23:43:54Z
+      mode: "implement"
+      note: "Implement M1 and M2: five page-checked notes, validation record, source-map rows; add chapter 15."
 ---
 
 # Page-check the book's GraphQL and live-query passages
@@ -37,27 +42,61 @@ A pattern author has a `DOC-N` handle to cite instead of paraphrasing the book f
 
 ## Progress
 
-- [ ] M1: Notes for the GraphQL interface constraint and the command-result passages (chapters 7, 8
-      and 10) are written, checked against the PDF, and recorded in the validation record.
-- [ ] M2: Notes for the live-query and change-communication passages (chapter 11) and the book's
+- [x] M1: Notes for the GraphQL interface constraint and the command-result passages (chapters 7, 8
+      and 10) are written, checked against the PDF, and recorded in the validation record. Accepted
+      2026-11-25: DOC-2 and DOC-3 pass `just check-docs HEAD`.
+- [x] M2: Notes for the live-query and change-communication passages (chapter 11) and the book's
       GraphQL implementation and infrastructure (chapters 13 and 14) are written and checked. The
       validation record lists every checked page, the corrections, and the places where the book does
-      not fit a federated edge.
+      not fit a federated edge. Accepted 2026-11-25: DOC-4, DOC-5 and the added DOC-6 (chapter 15) pass
+      `just check-docs HEAD` (9 concepts, 41 source-map rows). Printed p. 112 was read as a page image
+      (PDF page 116) and matches the extracted text.
 
 
 ## Surprises & Discoveries
 
-(None yet.)
+- The book does discuss federation. Chapter 15 (printed pp. 173–175) describes Apollo Federation over
+  services that each expose GraphQL, behind a router, for a query. This plan's Context, the MasterPlan
+  and ADR 0001 said the book had none. ADR 0001 was corrected, and the composition patterns now have a
+  book passage to diverge from (DOC-6).
+- The book states the attach-before-act order only for the mutation result (p. 95). For a live query
+  it points to the message-log pattern (pp. 160–161) and does not state the order. The live-screen
+  patterns must state it themselves.
+- A subscription tick per view change is explicitly not guaranteed (p. 141), and a notification is a
+  signal to re-run the query. Both support the catalog's signal-then-reread design.
+- The printed-to-PDF offset is +6, +5, +4, +4, +4, +3, 0 and 0 for chapters 7, 8, 10, 11, 12, 13, 14 and
+  15. The validation record lists each range as observed.
+- Chapter 14 names no subscription transport. Chapter 7 names Server-Sent Events and WebSockets and
+  chooses neither.
 
 
 ## Decision Log
 
-(None yet.)
+- Decision: Add a fifth note, `book-notes/federation-and-graphql-between-systems.md` (DOC-6), for
+  chapter 15, and cite two pages of chapter 12.
+  Rationale: chapter 15 holds the book's only words on federation and on GraphQL between systems. The
+  composition patterns depart from it, so they need a page-checked handle. This is the mechanism this
+  plan already gives for a passage a later plan needs.
+  Date: 2026-11-25
+- Decision: The source-map rows for DOC-3, DOC-4 and DOC-6 are `diverges`, and those for DOC-2 and
+  DOC-5 are `supplements`. The content plans own the final disposition when they publish.
+  Rationale: the validation record's "does not fit" table shows which passages the patterns depart
+  from.
+  Date: 2026-11-25
 
 
 ## Outcomes & Retrospective
 
-(To be filled during and after implementation.)
+Completed 2026-11-25. Five notes (DOC-2 to DOC-6) cover the GraphQL interface, mutation results, live
+queries, the book's stack, and federation between systems. The validation record lists eight checked
+page ranges with their offsets, twelve corrections, and seven assumptions that do not fit a federated
+edge. Five source-map rows were added (41 in total). The most useful result is the corrections table:
+it overturned the assumption that the book has no federation, and it shows that the book's
+notification is a wake-up signal with no delivery guarantee.
+
+Spot checks against the PDF: the live-query passage (p. 112, read as an image), the mutation success
+type (p. 98), and the federation example (pp. 174–175). No PDF text is committed beyond schema names
+and short phrases. No friction entries were recorded. ADR 0001 was corrected in the same change.
 
 
 ## Context and Orientation

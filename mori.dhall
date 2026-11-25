@@ -82,6 +82,45 @@ in  Schema.Project::{
         , audience = Schema.DocAudience.Module
         , location = Schema.DocLocation.LocalFile "book-notes/validation.md"
         }
+      , Schema.DocRef::{
+        , key = "book-graphql-as-the-interface-constraint"
+        , kind = Schema.DocKind.Reference
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "book-notes/graphql-as-the-interface-constraint.md"
+        }
+      , Schema.DocRef::{
+        , key = "book-mutation-results-and-visibility"
+        , kind = Schema.DocKind.Reference
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "book-notes/mutation-results-and-visibility.md"
+        }
+      , Schema.DocRef::{
+        , key = "book-live-queries-and-change-communication"
+        , kind = Schema.DocKind.Reference
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "book-notes/live-queries-and-change-communication.md"
+        }
+      , Schema.DocRef::{
+        , key = "book-the-books-graphql-stack"
+        , kind = Schema.DocKind.Reference
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile "book-notes/the-books-graphql-stack.md"
+        }
+      , Schema.DocRef::{
+        , key = "book-federation-and-graphql-between-systems"
+        , kind = Schema.DocKind.Reference
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "book-notes/federation-and-graphql-between-systems.md"
+        }
       ]
     , dependencyRefs =
       [ Schema.MoriRef::{
