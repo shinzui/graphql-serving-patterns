@@ -135,6 +135,7 @@ await check('batching: loaders keyed by owner operation and one authorization ba
   assert.deepEqual([...principalIds].sort(), ['p1', 'p2']);
   assert.equal(calls.filter((c) => c.startsWith('documents.getMany')).length, 1);
   assert.equal(calls.filter((c) => c.startsWith('conversations.messagesByThread')).length, 1);
+  assert.deepEqual(calls.filter((c) => c.startsWith('authorization.')), ['authorization.batchCheck(1)', 'authorization.batchCheck(1)']);
   obs(`owner calls: ${calls.join(' ; ')}`);
   obs(`authorization flushes: ${s.contexts[0]!.scope.authorization.flushes} (one per wave of dependent checks)`);
 });
@@ -212,6 +213,8 @@ await check('node hub: unknown, missing and hidden objects are null, without err
   const r = await query(s, MIXED, { ids: mixedIds }, 'p2'); // p2 may not view d2
   assert.equal(r.errors, undefined);
   assert.deepEqual(r.data.nodes.map((n: { __typename: string } | null) => n?.__typename ?? null), ['Document', 'Message', 'Principal', null, null, null, 'Thread']);
+  // three documents and one thread, of two owners, are decided in one call, and no decision is asked twice
+  assert.deepEqual(s.world.calls.filter((c) => c.startsWith('authorization.')), ['authorization.batchCheck(4)']);
   obs(`nodes -> ${r.data.nodes.map((n: { __typename: string } | null) => n?.__typename ?? 'null').join(', ')}`);
   obs(`owner calls: ${s.world.calls.join(' ; ')}`);
 });
@@ -288,7 +291,10 @@ await check('mutation: an owner rejection is a typed payload member, and a missi
   assert.equal(hidden.data.postMessage.__typename, 'ThreadNotFound');
   const anonymous = await query(s, POST, { requestId: 'r-4', threadId: g('Thread', 't1'), body: 'x' }, null);
   assert.equal(anonymous.errors![0].extensions.code, 'UNAUTHENTICATED');
-  obs(`closed thread -> ${closed.data.postMessage.__typename}; thread the caller may not see -> ${hidden.data.postMessage.__typename}; no sign-in -> ${anonymous.errors![0].extensions.code}`);
+  assert.deepEqual(s.world.calls.filter((c) => c.startsWith('conversations.postMessage')), ['conversations.postMessage(r-2)']);
+  const missing = await query(s, POST, { requestId: 'r-6', threadId: g('Thread', 'none'), body: 'x' }, 'p1');
+  assert.deepEqual(missing.data.postMessage, hidden.data.postMessage);
+  obs(`closed thread -> ${closed.data.postMessage.__typename}; thread the caller may not see -> ${hidden.data.postMessage.__typename}; no sign-in -> ${anonymous.errors![0].extensions.code}; the owner was called once, for the closed thread only`);
 });
 
 await check('mutation: a requestId reused for a different request is a caller error, and nothing is written', async (obs) => {
@@ -380,8 +386,8 @@ await check('connection subscription: edges after the cursor first, then live ed
   const bodies: string[] = [];
   bodies.push(((await event(sub)) as { data: any }).data.threadMessageEdgeAdded.node.body);
   await settle();
-  for (const [i, body] of ['Fifth', 'Sixth', 'Seventh'].entries())
-    await query(s, POST, { requestId: `r-2${i + 1}`, threadId: g('Thread', 't1'), body }, 'p1');
+  // three posts at once: their signals are latched, and every edge still arrives once, in order
+  await Promise.all(['Fifth', 'Sixth', 'Seventh'].map((body, i) => query(s, POST, { requestId: `r-2${i + 1}`, threadId: g('Thread', 't1'), body }, 'p1')));
   for (let i = 0; i < 3; i++) bodies.push(((await event(sub)) as { data: any }).data.threadMessageEdgeAdded.node.body);
   assert.deepEqual(bodies, ['Fourth', 'Fifth', 'Sixth', 'Seventh']);
   assert.deepEqual(await event(sub, 200), { timeout: true });
@@ -389,13 +395,22 @@ await check('connection subscription: edges after the cursor first, then live ed
   await sub.close();
 });
 
-await check('live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on revocation, NOT_FOUND at the start', async (obs) => {
+await check('connection: a cursor the owner does not recognize is an input error, not a restart', async (obs) => {
   const s = createServingGateway();
-  const edges = await subscribe(s, EDGE_ADDED, { threadId: g('Thread', 't1'), after: cursorOf('m3') });
-  await settle();
-  s.world.publishChange('Thread', 't1', 99, true);
-  const reset = (await event(edges)) as { errors: any[] };
+  const r = await query(s, `query($id: ID!, $after: String) { node(id: $id) { ... on Thread { revision messages(first: 5, after: $after) { edges { cursor } } } } }`, { id: g('Thread', 't1'), after: cursorOf('nope') });
+  assert.equal(r.errors![0].extensions.code, 'BAD_USER_INPUT');
+  assert.equal(r.data.node, null);
+  obs(`unknown cursor -> ${r.errors![0].extensions.code}`);
+});
+
+await check('live boundary ends: RESYNC_REQUIRED past the backlog limit, FORBIDDEN on revocation, NOT_FOUND at the start', async (obs) => {
+  const s = createServingGateway();
+  // a cursor further behind than the backlog limit is not replayed
+  const behind = createServingGateway({ world: createWorld({ backlogLimit: 1 }) });
+  const edges = await subscribe(behind, EDGE_ADDED, { threadId: g('Thread', 't1'), after: cursorOf('m1') });
+  const reset = (await event(edges)) as { errors: any[]; data?: unknown };
   assert.equal(reset.errors[0].extensions.code, 'RESYNC_REQUIRED');
+  assert.equal(reset.data ?? null, null);
   assert.deepEqual(await event(edges), { complete: true });
 
   const node = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') }, 'p2');
@@ -411,12 +426,17 @@ await check('live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on
   const unknown = await subscribe(s, NODE_UPDATED, { id: g('Widget', 'w1') });
   const notFound = (await event(unknown)) as { errors: any[] };
   assert.equal(notFound.errors[0].extensions.code, 'NOT_FOUND');
-  obs(`reset -> ${reset.errors[0].extensions.code}, then complete; revoked -> ${revoked.errors[0].extensions.code}, no data, then complete; unknown -> ${notFound.errors[0].extensions.code}`);
+  // p2 may not see d2, so its thread is hidden: the same answer as an unknown one
+  for (const text of [NODE_UPDATED, EDGE_ADDED]) {
+    const hidden = await subscribe(s, text, text === NODE_UPDATED ? { id: g('Thread', 't2') } : { threadId: g('Thread', 't2') }, 'p2');
+    assert.equal(((await event(hidden)) as { errors: any[] }).errors[0].extensions.code, 'NOT_FOUND');
+  }
+  obs(`cursor beyond the backlog limit -> ${reset.errors[0].extensions.code}, no data, then complete; revoked -> ${revoked.errors[0].extensions.code}, no data, then complete; unknown or hidden at the start -> ${notFound.errors[0].extensions.code}`);
   await settle();
   assert.equal(s.world.activeListeners(), 0);
 });
 
-await check('nodeUpdated after a signal reset: the next event is still a correct full read', async (obs) => {
+await check('signal reset: node and edge-added boundaries repair themselves by reading', async (obs) => {
   const s = createServingGateway();
   const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
   await event(sub);
@@ -425,8 +445,17 @@ await check('nodeUpdated after a signal reset: the next event is still a correct
   s.world.publishChange('Thread', 't1', 50, true);
   const next = (await event(sub)) as { data: any };
   assert.equal(next.data.nodeUpdated.node.revision, 50);
-  obs(`a node event re-reads the node, so a reset costs nothing: revision ${next.data.nodeUpdated.node.revision}`);
+  // an edge written while signals were lost is found by the read that the reset triggers
+  const edges = await subscribe(s, EDGE_ADDED, { threadId: g('Thread', 't1'), after: cursorOf('m3') });
+  await settle();
+  s.world.db.messages.set('m4', { id: 'm4', threadId: 't1', authorId: 'p2', body: 'Unsignalled', revision: 51 });
+  assert.deepEqual(await event(edges, 100), { timeout: true });
+  s.world.publishChange('Thread', 't1', 51, true);
+  const edge = (await event(edges)) as { data: any };
+  assert.equal(edge.data.threadMessageEdgeAdded.node.body, 'Unsignalled');
+  obs(`node: revision ${next.data.nodeUpdated.node.revision} after the reset; edges: the unsignalled message arrives after the reset`);
   await sub.close();
+  await edges.close();
 });
 
 await check('burst: many signals for one boundary are latched into few events, and the last shows the latest state', async (obs) => {
@@ -466,7 +495,7 @@ await check('owner outage during an event: the subscription ends with an error i
   obs(`event -> error "${failed.errors![0].message}", then complete; no listener left`);
 });
 
-await check('cancellation: a client that disconnects aborts the signal the owner calls receive', async (obs) => {
+await check('cancellation: a client that disconnects aborts the request signal held in the context', async (obs) => {
   const s = createServingGateway();
   let release!: () => void;
   const reached = new Promise<void>((resolve) => {
@@ -531,11 +560,16 @@ await check('persisted operations: a subscription runs by id, and a client-chose
   });
   const reader = response.body!.getReader();
   let text = '';
-  while (!text.includes('Third')) text += new TextDecoder().decode((await reader.read()).value);
+  for (let i = 0; i < 20 && !text.includes('Third'); i++) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    text += new TextDecoder().decode(chunk.value);
+  }
   await reader.cancel();
   const byDocId = await request(s, { doc_id: 'screen', variables: { id: g('Document', 'd1') } } as never);
   obs(`subscription by id delivered its first edge; doc_id request -> ${byDocId.body.data ? 'ran' : `refused: "${byDocId.body.errors?.[0]?.message}"`}`);
   assert.ok(text.includes('Third'));
+  assert.equal(byDocId.body.data?.document.title, 'Quarterly plan');
 });
 
 await check('error masking: with masking on, an owner failure reaches the client without the owner message', async (obs) => {
@@ -569,7 +603,7 @@ await check('plan artifact: the query-planner handler yields a plan per operatio
   obs(`executed locally: ${subgraphsCalled(s).join(' -> ')}`);
 });
 
-await check('plan artifact: a subscription is planned too, and each event runs the rest of the plan', async (obs) => {
+await check('planner handler: a subscription runs and each event is completed across subgraphs, but useQueryPlan reports no plan for it', async (obs) => {
   const plans: any[] = [];
   const s = createServingGateway({
     gatewayOptions: { unifiedGraphHandler },
@@ -579,7 +613,13 @@ await check('plan artifact: a subscription is planned too, and each event runs t
   const first = (await event(sub)) as { data: any };
   assert.equal(first.data.threadMessageEdgeAdded.node.body, 'Third');
   assert.equal(first.data.threadMessageEdgeAdded.node.author.displayName, 'Ada');
-  obs(`event under the query-planner handler: ${first.data.threadMessageEdgeAdded.node.body} by ${first.data.threadMessageEdgeAdded.node.author.displayName}; executions: ${subgraphsCalled(s).join(' -> ')}`);
+  await settle();
+  await query(createServingGateway({ world: s.world }), POST, { requestId: 'r-40', threadId: g('Thread', 't1'), body: 'Live' }, 'p2');
+  const live = (await event(sub)) as { data: any };
+  assert.equal(live.data.threadMessageEdgeAdded.node.author.displayName, 'Grace');
+  // useQueryPlan hooks execution, not subscription, so its callback never fires here
+  assert.equal(plans.length, 0);
+  obs(`backlog event: ${first.data.threadMessageEdgeAdded.node.body} by ${first.data.threadMessageEdgeAdded.node.author.displayName}; live event: ${live.data.threadMessageEdgeAdded.node.body} by ${live.data.threadMessageEdgeAdded.node.author.displayName}; plans reported: ${plans.length}`);
   await sub.close();
 });
 
@@ -625,13 +665,18 @@ await check('worked screen: a discussion on a document, from query to mutation t
   obs(`7 lost response: the same requestId again -> replayed=${again.replayed}, the same message ${again.message.id}, and one edge event, not two`);
   // 6. The owner's signal stream resets.
   s.world.publishChange('Thread', 't1', 90, true);
-  const reset = (await event(edges)) as { errors: any[] };
-  assert.equal(reset.errors[0].extensions.code, 'RESYNC_REQUIRED');
   const afterReset = ((await event(node)) as { data: any }).data.nodeUpdated;
+  assert.deepEqual(await event(edges, 200), { timeout: true }); // nothing was missed, so nothing is sent
+  // The client was away long enough that its cursor is too far behind to replay.
+  await edges.close();
+  s.world.backlogLimit = 2;
+  const stale = await subscribe(s, EDGE_ADDED, { threadId, after: page.pageInfo.endCursor }, 'p2');
+  const reset = (await event(stale)) as { errors: any[] };
+  assert.equal(reset.errors[0].extensions.code, 'RESYNC_REQUIRED');
   const refetched = (await query(s, SCREEN, { id: g('Document', 'd1') }, 'p2')).data.document.discussion.messages;
   const resubscribed = await subscribe(s, EDGE_ADDED, { threadId, after: refetched.pageInfo.endCursor }, 'p2');
   assert.equal(refetched.edges.length, 6);
-  obs(`6 reset: the edge subscription ends with ${reset.errors[0].extensions.code}; the node subscription re-reads (revision ${afterReset.node.revision}); the client refetches ${refetched.edges.length} messages and resubscribes`);
+  obs(`6 reset: both subscriptions read again (thread at revision ${afterReset.node.revision}, no missed edges); a cursor ${refetched.edges.length - 3} edges behind a limit of 2 ends with ${reset.errors[0].extensions.code}, and the client refetches ${refetched.edges.length} messages and resubscribes`);
   // 5. The member's access is revoked. The next event ends both subscriptions.
   await settle(); // let the new subscription attach while access still holds
   s.world.db.viewers.get('d1')!.delete('p2');
@@ -640,6 +685,8 @@ await check('worked screen: a discussion on a document, from query to mutation t
   const endedEdges = (await event(resubscribed)) as { errors: any[]; data?: unknown };
   assert.equal(endedNode.errors[0].extensions.code, 'FORBIDDEN');
   assert.equal(endedEdges.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal(endedNode.data ?? null, null);
+  assert.equal(endedEdges.data ?? null, null);
   assert.equal((await query(s, SCREEN, { id: g('Document', 'd1') }, 'p2')).data.document, null);
   obs(`5 revoked: both subscriptions end with ${endedNode.errors[0].extensions.code} and no data; the query now returns document: null`);
   await settle();

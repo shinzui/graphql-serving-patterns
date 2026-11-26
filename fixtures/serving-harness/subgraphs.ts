@@ -9,6 +9,7 @@ import {
   idOfCursor,
   type DocumentRow,
   type GatewayContext,
+  InvalidCursor,
   type MessageRow,
   type PrincipalRow,
   type SubgraphManifest,
@@ -100,8 +101,14 @@ export function conversationsSubgraph() {
   type EdgePage = { rows: MessageRow[]; hasNextPage: boolean; asOf: number };
   const page = async (context: GatewayContext, threadId: string, after: string | null, first: number): Promise<EdgePage> => {
     mark(context, 'conversations');
-    const { rows, asOf } = await context.serving.world.owners.conversations.messagesByThread(threadId, after, first + 1);
-    return { rows: rows.slice(0, first), hasNextPage: rows.length > first, asOf };
+    try {
+      const { rows, asOf } = await context.serving.world.owners.conversations.messagesByThread(threadId, after, first + 1);
+      return { rows: rows.slice(0, first), hasNextPage: rows.length > first, asOf };
+    } catch (error) {
+      // Map the owner's failure to a public code here, where the subgraph meets the owner.
+      if (error instanceof InvalidCursor) throw new GraphQLError('Invalid cursor', { extensions: { code: 'BAD_USER_INPUT' } });
+      throw error;
+    }
   };
 
   const Thread = b.objectRef<ThreadRow>('Thread');
@@ -193,9 +200,7 @@ export function conversationsSubgraph() {
   // ---- mutation: one owner command. Disposition is reported apart from read visibility.
   class ThreadClosed extends Error {}
   class ThreadNotFound extends Error {}
-  const DomainError = b.interfaceRef<Error>('MutationRejection').implement({
-    fields: (t) => ({ message: t.exposeString('message', { nullable: false }) }),
-  });
+  const DomainError = b.MutationRejection;
   b.objectType(ThreadClosed, { name: 'ThreadClosed', interfaces: [DomainError], isTypeOf: (v) => v instanceof ThreadClosed });
   b.objectType(ThreadNotFound, { name: 'ThreadNotFound', interfaces: [DomainError], isTypeOf: (v) => v instanceof ThreadNotFound });
   type Accepted = { messageId: string; threadId: string; revision: number; replayed: boolean };
@@ -266,6 +271,9 @@ export function conversationsSubgraph() {
           if (!(await loadThread(context, threadId)))
             throw new GraphQLError('Not found', { extensions: { code: 'NOT_FOUND' } });
           let last = args.after ? idOfCursor(args.after) : null;
+          // A cursor too far behind is not replayed edge by edge. The client refetches instead.
+          if ((await page(context, threadId, last, world.backlogLimit)).hasNextPage)
+            throw new GraphQLError('Refetch and resubscribe', { extensions: { code: 'RESYNC_REQUIRED' } });
           while (true) {
             // A signal carries no data. Read every edge after the last one emitted.
             let more = true;
@@ -280,8 +288,7 @@ export function conversationsSubgraph() {
             }
             const signal = await attachment.next();
             if (!signal) return;
-            if (signal.reset)
-              throw new GraphQLError('Refetch and resubscribe', { extensions: { code: 'RESYNC_REQUIRED' } });
+            // A reset needs no special handling: the next pass reads every edge after the last one emitted.
             context.serving.beginScope();
             if (!(await loadThread(context, threadId)))
               throw new GraphQLError('Forbidden', { extensions: { code: 'FORBIDDEN' } });

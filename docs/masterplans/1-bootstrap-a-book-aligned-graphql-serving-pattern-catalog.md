@@ -237,7 +237,7 @@ the authoring contract, the source map and six book notes.
 - `just check-docs HEAD --complete` passes: 19 concepts across 2 bundles, 45 source-map rows (39
   published, 6 inherited), and the live-attachment ordering model.
 - `just test-checks` passes: ten rejection fixtures, and the model's refusal of two unsafe rules.
-- `just verify-harness` passes 34 checks, including the worked screen and five that reproduce a
+- `just verify-harness` passes 35 checks, including the worked screen and four that reproduce a
   defect.
 - ADRs 0001 to 0006 are accepted. Two friction entries are triaged.
 - The project is registered locally with Mori. Nothing is pushed beyond what the user pushed before,
@@ -309,6 +309,13 @@ Open after completion, none of it blocking:
   the fault it tests. It went unnoticed because the check was run through a pipe that counted lines
   and hid the exit status. The copy now includes both directories, and all eleven cases pass. When a
   check gates a claim, read its exit status.
+- 2026-11-26 (after EP-5): an independent review of the ten patterns against the harness found eleven
+  problems, and all were corrected. The most serious: the edges-added subscription ended on a signal
+  reset although the pattern says such a boundary repairs itself (the harness now re-reads, and
+  `RESYNC_REQUIRED` is shown by a cursor past a backlog limit); the fake owner restarted a list from
+  its first row on an unknown cursor (it now rejects it); `useQueryPlan` reports no plan for a
+  subscription; and four book citations pointed at the wrong note. Several checks also asserted less
+  than their names claimed, and now assert it.
 - 2026-11-26 (all plans): the same surface cost effort only once. FRIC-1 and FRIC-2 were both met in
   EP-3 and did not recur, because the harness pins were fixed there.
 

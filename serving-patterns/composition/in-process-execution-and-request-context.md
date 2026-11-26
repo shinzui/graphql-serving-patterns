@@ -18,7 +18,6 @@ sources:
   - resource: mori://shinzui/event-sourcing-full-app-patterns/docs/ideal-platform-architecture
   - resource: mori://shinzui/keiro-runtime-business-application-patterns/docs/book-expansion-points-and-beyond
   - resource: mori://shinzui/graphql-serving-patterns/docs/book-the-books-graphql-stack
-  - resource: mori://shinzui/graphql-serving-patterns/docs/book-mutation-results-and-visibility
   - resource: mori://shinzui/graphql-serving-patterns/docs/composition-subgraphs-as-context-adapters
 ---
 
@@ -43,8 +42,8 @@ that has been extracted. The last section says what extraction costs.
 
 The book's resolvers read one view directly, and its design does not have a gateway
 ([DOC-5](../../book-notes/the-books-graphql-stack.md), p. 161). It does ask for the two properties
-this pattern protects. Responses are bounded by timeouts
-([DOC-3](../../book-notes/mutation-results-and-visibility.md), p. 101). And splitting the system is a
+this pattern protects. Its stack makes a deadline for each request straightforward (DOC-5, p. 159). And
+splitting the system is a
 later expansion, not the starting point
 ([`book-expansion-points-and-beyond`](mori://shinzui/keiro-runtime-business-application-patterns/docs/book-expansion-points-and-beyond)),
 which is why extraction is priced at the end of this pattern and not assumed.
@@ -218,8 +217,9 @@ is marked experimental upstream, so the choice is recorded in the operations pat
   are old. The cause is one read scope for the whole subscription. Start a scope before each event.
 - **Listeners accumulate.** The symptom is growing memory, and change signals fanned out to clients
   that left. The cause is a wait that does not end on the request's abort.
-- **An owner call hangs.** Every owner call takes the request's signal and a deadline. A caller that
-  disconnects aborts its own in-flight calls.
+- **An owner call hangs.** Give every owner call the request's signal and a deadline, so that a caller
+  who disconnects aborts its own in-flight calls. The harness shows the signal aborting in the context.
+  Its fake owners do not take a signal, so an aborted owner call was not run.
 - **One subgraph blocks the event loop.** Every subgraph slows. This is the standing cost of one
   process, and the measurable reason to extract.
 
@@ -264,7 +264,7 @@ Gateway runtime **2.14.1**, one major version behind the source above:
 - "per-subgraph hook: onSubgraphExecute sees each local execution by subgraph name";
 - "subscription defect: one read scope for the whole subscription serves a stale object";
 - "nodeUpdated: a snapshot on attach…", which ends with no listeners after the client disconnects;
-- "cancellation: a client that disconnects aborts the signal the owner calls receive";
+- "cancellation: a client that disconnects aborts the request signal held in the context";
 - "plan artifact: the query-planner handler yields a plan per operation and still executes locally".
 
 The context, loader registry and batcher in
@@ -277,4 +277,6 @@ Not shown, and still open:
   2026-11-30 ([FRIC-2](../../docs/friction-log/2-release-age-rule-blocks-running-the-harness-at-the-cited-hive-gateway-release.md));
 - the overhead of planning and merging against a single schema;
 - Node.js as the runtime. The harness ran on Bun;
+- an owner call aborted by the request's signal, and a deadline on one;
+- a listener left behind when a wait ignores the abort. The harness shows only the corrected form;
 - token expiry during a long subscription.

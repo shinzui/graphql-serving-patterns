@@ -116,6 +116,10 @@ Which artifact is available depends on the handler:
 
 No plan object exists under the default handler. Do not describe a delegation trace as a query plan.
 
+`useQueryPlan` reports a plan when an operation is executed, which covers queries and mutations. It did
+not report one for a subscription. A subscription's artifact is therefore a delegation trace under
+either handler.
+
 Add to either artifact the **owner calls** from the same run: which owner operations ran, how many
 times, and with how many keys. Subgraph executions show the composition cost. Owner calls show what
 the page costs the services, and they are what
@@ -217,7 +221,8 @@ Gateway runtime 2.14.1 and router runtime 1.6.13, which are older than the sourc
 - "persisted operations: a subscription runs by id, and a client-chosen id field can be read";
 - "plan artifact: the query-planner handler yields a plan per operation and still executes locally",
   which also shows the same result under both handlers;
-- "plan artifact: a subscription is planned too, and each event runs the rest of the plan";
+- "planner handler: a subscription runs and each event is completed across subgraphs, but
+  useQueryPlan reports no plan for it";
 - "per-subgraph hook: onSubgraphExecute sees each local execution by subgraph name";
 - "error masking: with masking on, an owner failure reaches the client without the owner message".
 

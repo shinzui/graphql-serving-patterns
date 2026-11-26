@@ -161,11 +161,11 @@ Executed, in the [serving harness transcript](../../docs/validation/serving-harn
 - "read your writes: the positions of a mutation, the next query and the next event share a scope and
   an order";
 - "references: a reference to a missing object keeps its id, and is null with an error once an owner
-  field is selected".
+  field is selected";
+- "connection: a cursor the owner does not recognize is an input error, not a restart".
 
 The screen query and the connection in
-[`fixtures/serving-harness/`](../../fixtures/serving-harness/README.md) are **illustrative**. The
-harness pages forward only, over a fake owner.
+[`fixtures/serving-harness/`](../../fixtures/serving-harness/README.md) are **illustrative**. The harness pages forward only, over a fake owner, and its `Principal` node has no `revision` field.
 
 Not shown: a Relay client, fragments, backward pagination, an owner built on `relay-pagination`,
 authorized list filtering in an owner, and a query argument that waits for a position. What Relay's

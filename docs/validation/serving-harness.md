@@ -89,7 +89,7 @@ PASS mutation: one owner command, a typed result, and the changed nodes with a p
   obs  subgraph executions: conversations -> directory
   obs  the same requestId again: replayed=true, same message, nothing written twice
 PASS mutation: an owner rejection is a typed payload member, and a missing sign-in is a top-level error
-  obs  closed thread -> ThreadClosed; thread the caller may not see -> ThreadNotFound; no sign-in -> UNAUTHENTICATED
+  obs  closed thread -> ThreadClosed; thread the caller may not see -> ThreadNotFound; no sign-in -> UNAUTHENTICATED; the owner was called once, for the closed thread only
 PASS mutation: a requestId reused for a different request is a caller error, and nothing is written
   obs  same requestId, different body -> REQUEST_ID_CONFLICT; 4 messages stored
 PASS nodeUpdated: a snapshot on attach, then one owner-resolved event per change
@@ -104,15 +104,17 @@ PASS attachment defect: an iterator that is not yet listening loses the same cha
   obs  lazy attach: the snapshot arrives and the signal published before the first next() never does
 PASS connection subscription: edges after the cursor first, then live edges, in order and once
   obs  edges delivered: Fourth, Fifth, Sixth, Seventh; the first was written between the query and the attach
-PASS live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on revocation, NOT_FOUND at the start
-  obs  reset -> RESYNC_REQUIRED, then complete; revoked -> FORBIDDEN, no data, then complete; unknown -> NOT_FOUND
-PASS nodeUpdated after a signal reset: the next event is still a correct full read
-  obs  a node event re-reads the node, so a reset costs nothing: revision 50
+PASS connection: a cursor the owner does not recognize is an input error, not a restart
+  obs  unknown cursor -> BAD_USER_INPUT
+PASS live boundary ends: RESYNC_REQUIRED past the backlog limit, FORBIDDEN on revocation, NOT_FOUND at the start
+  obs  cursor beyond the backlog limit -> RESYNC_REQUIRED, no data, then complete; revoked -> FORBIDDEN, no data, then complete; unknown or hidden at the start -> NOT_FOUND
+PASS signal reset: node and edge-added boundaries repair themselves by reading
+  obs  node: revision 50 after the reset; edges: the unsignalled message arrives after the reset
 PASS burst: many signals for one boundary are latched into few events, and the last shows the latest state
   obs  20 signals -> 2 event(s); revisions seen: 29, 29
 PASS owner outage during an event: the subscription ends with an error instead of skipping the change
   obs  event -> error "conversations owner is down", then complete; no listener left
-PASS cancellation: a client that disconnects aborts the signal the owner calls receive
+PASS cancellation: a client that disconnects aborts the request signal held in the context
   obs  context.signal.aborted before the client aborts: false; after: true
 PASS persisted operations: a known document runs by id, an arbitrary document is refused
   obs  by id: 200; arbitrary document: 200 "PersistedQueryOnly"; unknown id: 200 "PersistedQueryNotFound"
@@ -123,18 +125,18 @@ PASS error masking: with masking on, an owner failure reaches the client without
 PASS plan artifact: the query-planner handler yields a plan per operation and still executes locally
   obs  plan root: QueryPlan; fetches by subgraph, in plan order: documents -> directory -> conversations -> directory
   obs  executed locally: documents -> directory -> conversations -> directory
-PASS plan artifact: a subscription is planned too, and each event runs the rest of the plan
-  obs  event under the query-planner handler: Third by Ada; executions: conversations -> directory
+PASS planner handler: a subscription runs and each event is completed across subgraphs, but useQueryPlan reports no plan for it
+  obs  backlog event: Third by Ada; live event: Live by Grace; plans reported: 0
 PASS worked screen: a discussion on a document, from query to mutation to subscription, with its failures
   obs  1 query: "Quarterly plan", thread VGhyZWFkOnQx, 3 messages, endCursor bTM, visibleAsOf conversations:3
   obs  2 subscribe: thread snapshot at revision 3; no backlog of edges after the cursor
   obs  3 mutation: accepted, visibleAsOf conversations:4; edge event for the same message at 4; thread event at revision 4
   obs  4 another member: edge "Thanks" by Ada
   obs  7 lost response: the same requestId again -> replayed=true, the same message TWVzc2FnZTptNg, and one edge event, not two
-  obs  6 reset: the edge subscription ends with RESYNC_REQUIRED; the node subscription re-reads (revision 6); the client refetches 6 messages and resubscribes
+  obs  6 reset: both subscriptions read again (thread at revision 6, no missed edges); a cursor 3 edges behind a limit of 2 ends with RESYNC_REQUIRED, and the client refetches 6 messages and resubscribes
   obs  5 revoked: both subscriptions end with FORBIDDEN and no data; the query now returns document: null
 
-all 34 checks passed
+all 35 checks passed
 ```
 
 ## What the transcript does not show

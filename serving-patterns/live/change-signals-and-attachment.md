@@ -62,7 +62,7 @@ query and not from the live query, and one live query per screen becomes one sub
 boundary.
 
 The book states an attach-before-act order only for a mutation's result
-([DOC-3](../../book-notes/mutation-results-and-visibility.md), p. 95). It does not state it for a live
+(DOC-4, citing p. 95). It does not state it for a live
 query. This pattern states it.
 
 ## Upstream baseline
@@ -125,9 +125,13 @@ On a signal, the subscription starts a new read scope and reads the boundary aga
 subgraph, with the subscriber's own context. An event is therefore exactly what the equivalent query
 would return to this subscriber now. It is never a copy of what the signal or another subscriber saw.
 
-Each event carries `visibleAsOf`: the position the signal announced. A caller waiting for its own
-write compares it with the position its mutation returned. The attach snapshot has no signal, so its
-`visibleAsOf` is `null`.
+Each event carries `visibleAsOf`, and a caller waiting for its own write compares it with the position
+its mutation returned. Where the position comes from depends on the boundary:
+
+- a node event carries the position its signal announced. The attach snapshot has no signal, and a node
+  read returns no position, so its `visibleAsOf` is `null`;
+- an edge event carries the position of the page read that found the edge. It is never `null`, on the
+  backlog or after it.
 
 ### The client starts the subscription after the query's response
 
@@ -148,7 +152,7 @@ the client acts on the code.
 |---|---|---|
 | `NOT_FOUND` | At the start: the boundary is unknown, missing, or hidden from the subscriber | Nothing to subscribe to |
 | `FORBIDDEN` | On an event: the subscriber may no longer see the boundary. No data is sent | Remove the object from the screen |
-| `RESYNC_REQUIRED` | Continuity is lost and a re-read cannot repair it | Refetch the query, then subscribe again |
+| `RESYNC_REQUIRED` | A read cannot bring the subscriber up to date: a removal may have been missed, or its cursor is too far behind to replay | Refetch the query, then subscribe again |
 | Any other error | An event could not be read, for example because the owner is down. No data is sent | Refetch the query, then subscribe again, with a backoff |
 | The stream closes with no code | The token expired, the server restarted, or the connection dropped | Refetch the query, then subscribe again with a fresh token |
 
@@ -238,7 +242,7 @@ carry client-to-server messages. It was not run here.
 | A change lands between the attach and the snapshot's read | The snapshot shows it, and one event follows with the same state | None needed. The extra event is harmless |
 | Many changes arrive at once | One event, or a few, with the latest state | None needed. Intermediate states are not promised |
 | A signal is lost after the attach | Nothing, until the next signal or refresh | The refresh policy. A sequence gap seen by the edge is a reset |
-| The signal stream resets | For a boundary of full re-reads, a correct next event. Otherwise `RESYNC_REQUIRED` | Refetch and resubscribe on `RESYNC_REQUIRED` |
+| The signal stream resets | For a boundary whose events are reads (a node, edges added), a correct next event. For one that reports removals, `RESYNC_REQUIRED` | Refetch and resubscribe on `RESYNC_REQUIRED` |
 | The subscriber loses access | `FORBIDDEN`, no data, then the stream completes | Remove the object |
 | The client disconnects | Nothing | The server ends the wait on the abort signal and removes the listener |
 | The owner is unavailable during an event | An error with no data, then the stream completes | Refetch and resubscribe, with a backoff. Ending is deliberate: continuing would skip the change |
@@ -273,9 +277,9 @@ sources above:
 - "attachment: a change that lands between the attach and the snapshot is delivered";
 - "attachment defect: an iterator that is not yet listening loses the same change";
 - "subscription defect: one read scope for the whole subscription serves a stale object";
-- "live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on revocation, NOT_FOUND at the
-  start";
-- "nodeUpdated after a signal reset: the next event is still a correct full read";
+- "live boundary ends: RESYNC_REQUIRED past the backlog limit, FORBIDDEN on revocation, NOT_FOUND at
+  the start", which covers a boundary that is hidden from the subscriber;
+- "signal reset: node and edge-added boundaries repair themselves by reading";
 - "burst: many signals for one boundary are latched into few events, and the last shows the latest
   state";
 - "owner outage during an event: the subscription ends with an error instead of skipping the change";

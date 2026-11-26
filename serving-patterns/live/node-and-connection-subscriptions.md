@@ -187,9 +187,10 @@ is shown whole. Use an edge subscription for a list that pages or grows.
   screen must tell a deletion from a revocation, the owner models deletion as a state of the node.
 - **A burst of changes.** A node boundary emits a few events with the latest state. An edge-added
   boundary emits each new edge once. Neither emits one event for each signal.
-- **A connection subscription starts with a stale cursor.** It emits every edge after that cursor,
-  which may be many. Bound the backlog: beyond a limit, end with `RESYNC_REQUIRED` and let the client
-  refetch.
+- **A connection subscription starts with a stale cursor.** It would emit every edge after that
+  cursor, which may be many. Bound the backlog: past a limit, end with `RESYNC_REQUIRED` before sending
+  anything, and let the client refetch.
+- **A cursor the owner does not recognize.** The subscription fails at the start with an input error.
 - **Too many subscriptions on a screen.** Each costs a connection and a re-read for every event.
   Replace several node subscriptions with a summary node or a connection.
 - **An owner emits no signals.** Offer no subscription for its boundaries. The screen uses the query
@@ -211,14 +212,17 @@ Gateway runtime 2.14.1:
 - "connection subscription: edges after the cursor first, then live edges, in order and once";
 - "burst: many signals for one boundary are latched into few events, and the last shows the latest
   state";
-- "nodeUpdated after a signal reset: the next event is still a correct full read";
-- "live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on revocation, NOT_FOUND at the
-  start";
-- "plan artifact: a subscription is planned too, and each event runs the rest of the plan".
+- "connection subscription: edges after the cursor first, then live edges, in order and once", which
+  posts three messages at once;
+- "signal reset: node and edge-added boundaries repair themselves by reading";
+- "live boundary ends: RESYNC_REQUIRED past the backlog limit, FORBIDDEN on revocation, NOT_FOUND at
+  the start";
+- "planner handler: a subscription runs and each event is completed across subgraphs, but
+  useQueryPlan reports no plan for it".
 
 The schema fragments above are **illustrative**. The executed forms of `nodeUpdated` and
 `threadMessageEdgeAdded` are in
 [`fixtures/serving-harness/subgraphs.ts`](../../fixtures/serving-harness/subgraphs.ts).
 
-Not shown: an edge-removed subscription, a backlog limit, a deleted node, a domain-specific
-subscription, and what a Relay client's store does with any of these payloads.
+Not shown: an edge-removed subscription, a deleted node, a domain-specific subscription, a burst of
+posts from separate processes (the harness posts three at once in one process), and what a Relay client's store does with any of these payloads.

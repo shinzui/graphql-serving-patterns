@@ -15,6 +15,7 @@ sources:
   - resource: mori://hayes/pothos/packages/@pothos/plugin-federation
   - resource: mori://shinzui/graphql-serving-patterns/docs/composition-in-process-execution-and-request-context
   - resource: mori://shinzui/graphql-serving-patterns/docs/book-the-books-graphql-stack
+  - resource: mori://shinzui/graphql-serving-patterns/docs/book-live-queries-and-change-communication
   - resource: mori://shinzui/madoguchi/docs/initial-spec
 ---
 
@@ -33,7 +34,8 @@ and says what to put through them.
 
 ## Book principle and source layer
 
-The book precomputes derived data in the view so that a read is cheap, and its resolvers read one
+The book shapes its view for the schema, so that a read needs little work
+([DOC-4](../../book-notes/live-queries-and-change-communication.md), p. 105), and its resolvers read one
 database ([DOC-5](../../book-notes/the-books-graphql-stack.md), p. 161). It has no fan-out to several
 owners and says nothing about batching or authorization at the interface. This pattern follows the
 book's aim, a read that does bounded work, by other means. Nothing here departs from a book
@@ -87,8 +89,8 @@ queued in the same turn as one call.
 
 ### One batcher, shared by every subgraph
 
-The batcher belongs to the read scope, not to a subgraph. Checks from different subgraphs that are
-queued in the same turn travel together. Within a scope it remembers each decision, so the node hub's
+The batcher belongs to the read scope, not to a subgraph. Checks for objects of different owners that
+are queued in the same turn travel together. Within a scope it remembers each decision, so the node hub's
 check and the owner's entity resolution ask once.
 
 Count authorization calls per page as you count owner calls. The number to expect is one per wave of
@@ -159,7 +161,9 @@ The loader registry and batcher in
 [`fixtures/serving-harness/runtime.ts`](../../fixtures/serving-harness/runtime.ts) are
 **illustrative**.
 
-Not shown: a list filtered by the owner under an authorized predicate, a real authorization service, a
+Not shown: checks queued by two separately executed subgraphs in the same turn (the four checks above
+are queued by two owners' load functions during the hub's execution), a failing batch read's effect on
+every key, a list filtered by the owner under an authorized predicate, a real authorization service, a
 batch that exceeds an owner's limit, and any measurement of latency.
 `mori://shinzui/madoguchi/docs/initial-spec` applies this to one platform's authorization service. It
 is an example, not evidence.

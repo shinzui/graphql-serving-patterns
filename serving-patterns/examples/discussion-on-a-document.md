@@ -21,7 +21,8 @@ sources:
   - resource: mori://shinzui/graphql-serving-patterns/docs/live-node-and-connection-subscriptions
   - resource: mori://shinzui/graphql-serving-patterns/docs/commands-single-owner-mutations
   - resource: mori://shinzui/graphql-serving-patterns/docs/operations-persisted-operations-and-plan-artifacts
-  - resource: mori://shinzui/graphql-serving-patterns/docs/book-live-queries-and-change-communication
+  - resource: mori://shinzui/graphql-serving-patterns/docs/book-graphql-as-the-interface-constraint
+  - resource: mori://shinzui/graphql-serving-patterns/docs/book-mutation-results-and-visibility
 ---
 
 # A worked screen: discussion on a document
@@ -48,7 +49,8 @@ seeing the document.
 ## Book principle and source layer
 
 The flow is the book's loop: observe with a query, change with a mutation, and watch a subscription
-for the result ([DOC-4](../../book-notes/live-queries-and-change-communication.md)). Where the steps
+for the result ([DOC-2](../../book-notes/graphql-as-the-interface-constraint.md), p. 78;
+[DOC-3](../../book-notes/mutation-results-and-visibility.md), p. 98). Where the steps
 depart from the book, the pattern each step links to records the departure. This example follows
 those patterns and adds no divergence.
 
@@ -171,14 +173,19 @@ thread makes each subscription read again, and the read is refused.
 Observed: both subscriptions end with `FORBIDDEN` and no data, and no listener remains. The screen's
 query, run again, returns `document: null`, exactly as for a document that does not exist.
 
-### Step 6. The owner's signal stream resets
+### Step 6. The owner's signal stream resets, and a client falls far behind
 
-The conversations owner's signal stream restarts, and the edge cannot know what it missed.
+The conversations owner's signal stream restarts, and the edge cannot know which signals it missed.
 
-Observed: the two boundaries behave differently, as their shapes predict. The thread subscription
-reads again and emits the thread's current state, because a node event is a full read. The edge
-subscription ends with `RESYNC_REQUIRED`. The client runs the screen's query again, gets the whole
-list, and subscribes again from the new `endCursor`.
+Observed: neither subscription ends. Both boundaries have events that are reads, so each reads again.
+The thread subscription emits the thread's current state. The edge subscription reads from its last
+cursor, finds nothing new, and sends nothing.
+
+`RESYNC_REQUIRED` is for a subscriber that a read cannot bring up to date. A client that was away
+subscribes again with its old cursor, now more edges behind than the edge is willing to replay.
+
+Observed: that subscription ends at once with `RESYNC_REQUIRED` and no data. The client runs the
+screen's query again, gets the whole list, and subscribes from the new `endCursor`.
 
 ### Step 7. A response is lost
 
@@ -214,6 +221,7 @@ signals.
 | 3 | The event for the caller's own write does not arrive | The success member and nothing after it | Wait within a bound, then refetch. Do not post again |
 | 5 | Access is revoked and no signal follows | No more data, and an open stream | The stream ends on the next signal, or when the token expires |
 | 6 | Signals are lost with no reset | A stale thread until the next signal | The refresh policy |
+| 6 | The cursor is too far behind | `RESYNC_REQUIRED` at the start | Refetch, then subscribe again |
 | 7 | The retry uses a new `requestId` | A second message | Reuse the identity. This is the caller's obligation |
 
 ## Evidence
@@ -227,9 +235,11 @@ meets the ideas.
 [Serving flow evidence](../../docs/validation/serving-flow.md) lists, for each step, the pattern, the
 upstream source and the harness checks behind it, and says what is illustration.
 
-Every row of the failure table except "the directory owner is down", "no signal follows a revocation"
-and "signals are lost with no reset" is covered by a named check. Those three follow from behavior
-that other checks show, and were not run as written.
+Of the failure table's rows, four are covered by named checks: a caller who may not view the
+document, a message posted between the query and the attach, a closed thread, and revocation followed
+by a signal. The other four were not run as written: the directory owner being down, the caller's own
+event not arriving, signals lost with no reset, and a retry with a new `requestId`. They follow from
+behavior that other checks show.
 
 The harness uses fake owners, in-process signals, and no Relay client, on Hive Gateway runtime 2.14.1.
 It shows the payloads. It does not show what a client's store does with them, or what any step costs.

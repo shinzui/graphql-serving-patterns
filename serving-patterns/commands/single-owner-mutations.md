@@ -236,8 +236,9 @@ Executed, in the [serving harness transcript](../../docs/validation/serving-harn
 
 The mutation in [`fixtures/serving-harness/subgraphs.ts`](../../fixtures/serving-harness/subgraphs.ts)
 and the fake owner in [`runtime.ts`](../../fixtures/serving-harness/runtime.ts) are **illustrative**.
-The fake owner's read model is consistent the moment the command returns, which a real owner's may not
-be.
+The harness fills the result's `message` and `thread` with plain reads after the command. That is the
+shortcut this pattern warns against, and it is harmless there only because the fake owner's read model
+is consistent the moment the command returns.
 
 Not shown: the no-op and pending dispositions, a real owner with receipts and a retention period, an
 owner whose read model lags, an owner that cannot be reached during a mutation, a timeout, and a

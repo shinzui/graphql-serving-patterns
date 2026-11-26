@@ -35,7 +35,8 @@ runtime 2.14.1 over GraphQL over Server-Sent Events:
   the `node` hub and returns `NodeUpdate { node: Node }`. The hub returns an id-only reference, and
   the trace shows `node -> conversations -> conversations`: the owner resolves the fields on the
   snapshot and again on the event;
-- "plan artifact: a subscription is planned too…" shows the same under the query-planner handler.
+- "planner handler: a subscription runs and each event is completed across subgraphs…" shows the
+  same under the query-planner handler.
 
 So the generic `Node`-typed payload works, and the fallback this plan allowed for (a concrete-typed
 root for each subscription) is not needed.

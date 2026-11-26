@@ -190,5 +190,6 @@ Gateway runtime 2.14.1 (one major version behind the cited source):
 The hub in [`fixtures/serving-harness/subgraphs.ts`](../../fixtures/serving-harness/subgraphs.ts)
 (`nodeHubSubgraph`) is **illustrative** code that those checks exercise.
 
-Not shown: what a Relay client's store does with these results, a type key that differs from the
+Not shown: a reference to a hidden object as distinct from a missing one, a build check that compares
+shared type definitions, what a Relay client's store does with these results, a type key that differs from the
 GraphQL type name, and the hub on Hive Gateway runtime 3.0.0.

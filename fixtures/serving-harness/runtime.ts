@@ -33,7 +33,7 @@ export type ThreadRow = { id: string; documentId: string; closed: boolean; revis
 export type MessageRow = { id: string; threadId: string; authorId: string; body: string; revision: number };
 export type PrincipalRow = { id: string; displayName: string };
 
-export function createWorld(options: { scopePerEvent?: boolean } = {}) {
+export function createWorld(options: { scopePerEvent?: boolean; backlogLimit?: number } = {}) {
   const calls: string[] = [];
   /** Harness-only hooks, to place a write at an exact point of a read. */
   const hooks: { afterAttach?: () => void; beforeDocumentsRead?: () => Promise<void> } = {};
@@ -91,6 +91,8 @@ export function createWorld(options: { scopePerEvent?: boolean } = {}) {
       async messagesByThread(threadId: string, afterId: string | null, limit: number) {
         calls.push(`conversations.messagesByThread(${threadId},after=${afterId},limit=${limit})`);
         const all = [...db.messages.values()].filter((m) => m.threadId === threadId);
+        // An owner rejects a cursor it does not recognize. It never guesses a position.
+        if (afterId && !all.some((m) => m.id === afterId)) throw new InvalidCursor();
         const start = afterId ? all.findIndex((m) => m.id === afterId) + 1 : 0;
         return { rows: all.slice(start, start + limit).map((m) => ({ ...m })), asOf: db.conversationsRevision };
       },
@@ -186,9 +188,11 @@ export function createWorld(options: { scopePerEvent?: boolean } = {}) {
   function attachLazily(ref: string) {
     return signals.subscribe('change', ref)[Symbol.asyncIterator]();
   }
-  return { calls, db, owners, hooks, publishChange, attach, attachLazily, activeListeners: () => listeners, scopePerEvent: options.scopePerEvent ?? true };
+  return { calls, db, owners, hooks, publishChange, attach, attachLazily, activeListeners: () => listeners, scopePerEvent: options.scopePerEvent ?? true, backlogLimit: options.backlogLimit ?? 100 };
 }
 export type World = ReturnType<typeof createWorld>;
+/** What an owner's client throws for a cursor the owner does not recognize. */
+export class InvalidCursor extends Error {}
 
 /** A change signal names what changed and where. It carries no data. */
 export type ChangeSignal = { ref: string; owner: string; ownerRevision: number; reset: boolean };
@@ -291,7 +295,11 @@ export function createSubgraphBuilder() {
       sequence: t.exposeInt('sequence', { nullable: false }),
     }),
   } as never);
-  return Object.assign(builder, { ReadPosition });
+  // The interface every typed mutation rejection implements. Also one definition for all subgraphs.
+  const MutationRejection = builder.interfaceRef<Error>('MutationRejection').implement({
+    fields: (t) => ({ message: t.exposeString('message', { nullable: false }) }),
+  });
+  return Object.assign(builder, { ReadPosition, MutationRejection });
 }
 /** Where a read stood in one owner's read model. */
 export type ReadPosition = { scope: string; sequence: number };

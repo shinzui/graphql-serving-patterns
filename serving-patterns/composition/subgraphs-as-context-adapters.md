@@ -198,5 +198,6 @@ The manifest and the builder factory in
 shape and are exercised by the checks above. The architecture checks (imports, declared clients, wire
 types) are described and not implemented here.
 
-Not shown: the planning and merging overhead against a single schema. `mori://shinzui/madoguchi/docs/initial-spec`
+Not shown: the planning and merging overhead against a single schema, and one subgraph failing at run
+time while the others answer, beyond the single-owner outages in the node hub checks. `mori://shinzui/madoguchi/docs/initial-spec`
 applies this pattern to one platform. It is an example, not evidence.

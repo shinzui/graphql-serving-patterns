@@ -20,7 +20,7 @@ Three kinds of support appear below, and they are not interchangeable:
 | 3. The member posts | [single-owner mutations](../../serving-patterns/commands/single-owner-mutations.md) | Pothos `packages/plugin-errors/README.md` | "mutation: one owner command…", "mutation: an owner rejection…", "read your writes…", "worked screen" step 3 | The owner's read model catching up at once |
 | 4. Another member posts | [change signals and attachment](../../serving-patterns/live/change-signals-and-attachment.md) | As step 2 | "worked screen" step 4 | Signals crossing a process boundary |
 | 5. Access is revoked | [change signals and attachment](../../serving-patterns/live/change-signals-and-attachment.md), [batching and authorization fan-in](../../serving-patterns/reads/batching-and-authorization-fan-in.md) | None upstream. This is the catalog's rule | "live boundary ends…", "worked screen" step 5 | A real authorization service, and token expiry |
-| 6. The signal stream resets | [node and connection subscriptions](../../serving-patterns/live/node-and-connection-subscriptions.md) | None upstream | "live boundary ends…", "nodeUpdated after a signal reset…", "worked screen" step 6 | How a real edge detects a reset. The harness is told |
+| 6. The signal stream resets | [node and connection subscriptions](../../serving-patterns/live/node-and-connection-subscriptions.md) | None upstream | "live boundary ends…", "signal reset…", "worked screen" step 6 | How a real edge detects a reset. The harness is told |
 | 7. A response is lost | [single-owner mutations](../../serving-patterns/commands/single-owner-mutations.md) | The Keiro command pattern owns receipts | "mutation: one owner command…", "worked screen" step 7 | An owner's receipt storage and its retention |
 
 The persisted form of these operations is covered by
@@ -36,7 +36,7 @@ PASS worked screen: a discussion on a document, from query to mutation to subscr
   obs  3 mutation: accepted, visibleAsOf conversations:4; edge event for the same message at 4; thread event at revision 4
   obs  4 another member: edge "Thanks" by Ada
   obs  7 lost response: the same requestId again -> replayed=true, the same message TWVzc2FnZTptNg, and one edge event, not two
-  obs  6 reset: the edge subscription ends with RESYNC_REQUIRED; the node subscription re-reads (revision 6); the client refetches 6 messages and resubscribes
+  obs  6 reset: both subscriptions read again (thread at revision 6, no missed edges); a cursor 3 edges behind a limit of 2 ends with RESYNC_REQUIRED, and the client refetches 6 messages and resubscribes
   obs  5 revoked: both subscriptions end with FORBIDDEN and no data; the query now returns document: null
 ```
 
