@@ -68,7 +68,8 @@ Included:
 
 Excluded:
 
-- the Madoguchi implementation and its proof-of-concept spike, which stay in `mori://shinzui/madoguchi`;
+- the Madoguchi implementation and its proof-of-concept spike, which stay in `mori://shinzui/madoguchi`.
+  The catalog does keep a small executed harness of its own as evidence (ADR 0003);
 - upstream library changes, a UI project and deployments;
 - a new shared OKF profile, and re-validating book chapters already checked elsewhere.
 
@@ -134,7 +135,7 @@ These cross-repository decisions were consulted:
 |---|-------|------|-----------|-----------|--------|
 | 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | Complete |
 | 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Complete |
-| 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Not Started |
+| 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Complete |
 | 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Not Started |
 | 5 | Document mutation and operation-governance patterns and verify a worked screen | docs/plans/5-document-mutation-and-operation-governance-patterns-and-verify-a-worked-screen.md | EP-1; EP-4 M3 for M1; EP-3 and EP-4 for M2 | EP-2 | Not Started |
 
@@ -201,8 +202,8 @@ handles, or the Keiro catalog's, never the PDF directly.
 
 **Shared vocabulary.** Each term has one owner:
 
-- EP-3 defines the `node` hub, global IDs, entity ownership, shared value types and the shared
-  request context;
+- EP-3 defines the `node` hub, global IDs, entity ownership, shared value types, the shared
+  request context and a read scope;
 - EP-4 defines `visibleAsOf`, a live boundary, a change signal, initial-snapshot attachment and
   `RESYNC_REQUIRED`;
 - EP-5 defines the mutation payload, which reports disposition separately from read visibility, by
@@ -275,6 +276,17 @@ friction entries exist.
   and says a subscription tick per change is not guaranteed (p. 141). EP-4 must state the attachment
   order for live screens itself.
 
+- 2026-11-26 (EP-3): running the designs found three that were wrong as planned. A routing-only `node`
+  hub invents objects for missing or hidden IDs. A subscription keeps one context, so its loaders go
+  stale after the first event. A waiting subscription does not see a disconnect. The patterns were
+  corrected, and each has a harness check that reproduces the defect. EP-4 builds on the second and
+  third.
+- 2026-11-26 (EP-3): `@pothos/plugin-federation` 4.5.4 fails to load with `@apollo/subgraph` 2.15 or
+  later (FRIC-1). Madoguchi's draft specification lists 2.17.0 and will need 2.14.x.
+- 2026-11-26 (EP-3): the package manager's seven-day release-age rule blocked the releases the corpus
+  holds (FRIC-2). Executed evidence is at gateway runtime 2.14.1, and the source cited is 3.0.0. Re-run
+  on or after 2026-11-30.
+
 ## Decision Log
 
 - Decision: Cite the Keiro catalog's page-checked book notes and add notes only for the GraphQL
@@ -297,6 +309,13 @@ friction entries exist.
   Rationale: the book targets a single Java and PostgreSQL application. Federation, separately owned
   services and Relay change several of its decisions.
   Date: 2026-11-25
+
+- Decision: keep an executed evidence harness in this repository
+  ([ADR 0003](../adr/0003-keep-an-executed-harness-as-the-evidence-for-patterns.md)), revising the
+  original exclusion of any proof of concept.
+  Rationale: the user asked for the patterns to be right for two platforms, and three planned designs
+  failed when run.
+  Date: 2026-11-26
 
 ## Outcomes & Retrospective
 

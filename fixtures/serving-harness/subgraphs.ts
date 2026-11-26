@@ -328,7 +328,8 @@ export function nodeHubSubgraph(manifests: SubgraphManifest[], opts: { confirmWi
       type: [Node],
       nullable: { list: false, items: true },
       args: { ids: t.arg.idList({ required: true }) },
-      resolve: (_root, args, context) => Promise.all(args.ids.map((id) => toRef(context, String(id)))) as never,
+      // One promise per ID, not one for the list: a failing owner then fails only its own nodes.
+      resolve: (_root, args, context) => args.ids.map((id) => toRef(context, String(id))) as never,
     }),
   );
   type Update = { ref: Ref; visibleAsOf: string | null };

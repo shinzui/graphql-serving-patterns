@@ -6,7 +6,7 @@ generated:
   by: "claude-code/claude-fable-5-2"
   at: "2026-11-26T00:05:01Z"
 frictionId: FRIC-2
-status: logged
+status: "accepted"
 impact: detour
 kind: environment
 origin: "mori://shinzui/graphql-serving-patterns"
@@ -16,6 +16,11 @@ plan: "docs/plans/3-document-schema-composition-and-in-process-execution-pattern
 workaround: "Left the rule in place. Ran the newest releases it allows (gateway-runtime 2.14.1, router-runtime 1.6.13, @pothos/core 4.18.0, composition 0.27.1, graphql-yoga 5.24.6) and labelled the evidence with those versions. Re-run at 3.0.0 on or after 2026-11-30"
 tags:
   - "evidence"
+resolution: "The release-age rule is a deliberate guardrail and stays. Evidence is labelled with the versions that ran; re-run the harness at the cited releases on or after 2026-11-30."
+amended:
+  - by: "claude-code/claude-fable-5-2"
+    at: "2026-11-26T00:11:29Z"
+    change: "Accepted: the rule was not bypassed, and the gap is recorded in the transcript and in each pattern's Evidence section."
 ---
 # Release-age rule blocks running the harness at the cited Hive Gateway release
 

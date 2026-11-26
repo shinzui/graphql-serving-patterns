@@ -130,6 +130,30 @@ in  Schema.Project::{
             Schema.DocLocation.LocalFile
               "book-notes/federation-and-graphql-between-systems.md"
         }
+      , Schema.DocRef::{
+        , key = "composition-subgraphs-as-context-adapters"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/composition/subgraphs-as-context-adapters.md"
+        }
+      , Schema.DocRef::{
+        , key = "composition-entity-ownership-and-the-node-hub"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/composition/entity-ownership-and-the-node-hub.md"
+        }
+      , Schema.DocRef::{
+        , key = "composition-in-process-execution-and-request-context"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/composition/in-process-execution-and-request-context.md"
+        }
       ]
     , dependencyRefs =
       [ Schema.MoriRef::{

@@ -2,6 +2,12 @@
 
 ## 2026-11-26
 
+* **Update**: FRIC-2 accepted: Accepted: the rule was not bypassed, and the gap is recorded in the transcript and in each pattern's Evidence section.
+
+
+* **Update**: FRIC-1 accepted: Accepted with a pin: the plugin's peer range cannot be changed from here, and the pattern documents the constraint.
+
+
 * **Addition**: FRIC-2 records detour environment friction with mori://shinzui/graphql-serving-patterns: Release-age rule blocks running the harness at the cited Hive Gateway release
 
 

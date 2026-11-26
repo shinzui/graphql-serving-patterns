@@ -16,6 +16,11 @@ provenance:
       at: 2026-11-25T23:37:04Z
       mode: "update"
       note: "Name the upstream commit beside each corpus wrapper commit."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-26T00:12:05Z
+      mode: "implement"
+      note: "Implement M1 and M2: three composition patterns, the evidence harness, ADR 0003."
 ---
 
 # Document schema composition and in-process execution patterns
@@ -43,28 +48,84 @@ where the book or an upstream default does not fit and what to do instead.
 
 ## Progress
 
-- [ ] M1: `serving-patterns/composition/entity-ownership-and-the-node-hub.md` and
+- [x] M1: `serving-patterns/composition/entity-ownership-and-the-node-hub.md` and
       `serving-patterns/composition/in-process-execution-and-request-context.md` are published, pass
       `just check-docs`, and their source-map rows are `published`. These are the definitions EP-4
-      consumes.
-- [ ] M2: `serving-patterns/composition/subgraphs-as-context-adapters.md` is published. The source-map
+      consumes. Accepted 2026-11-26. The authoring contract now requires the upstream commit. EP-4 may
+      rely on these terms: entity ownership, global ID, node hub, shared value type, shared request
+      context and read scope.
+- [x] M2: `serving-patterns/composition/subgraphs-as-context-adapters.md` is published. The source-map
       rows for composition are complete, and any divergence from the book or an upstream default is
-      recorded with its reason.
+      recorded with its reason. Accepted 2026-11-26: `just check-docs HEAD` passes with 12 concepts and
+      14 published rows, and `just verify-harness` passes 25 checks.
 
 
 ## Surprises & Discoveries
 
-(None yet.)
+- **A routing-only node hub invents objects.** The planned hub returned an entity reference after
+  decoding the type. For a missing or hidden ID that is an object with a `__typename` and an `id`. The
+  hub must ask the owner first. It does so through the owner's load function from the manifest, and the
+  shared loader makes that free. Executed as a defect check.
+- **A subscription keeps one context for its whole life**, so request-scoped loaders serve stale
+  objects on later events. The context needs a read scope that a subscription renews per event. This
+  changes the request-context pattern and is the main input to plan 4.
+- **A generator waiting on a signal does not see the client disconnect.** Its wait must end on the
+  request's abort signal, or the listener leaks.
+- **`@pothos/plugin-federation` 4.5.4 does not load with `@apollo/subgraph` 2.15 or later** (FRIC-1).
+  Madoguchi's specification lists 2.17.0.
+- **The in-process seam needs less than planned.** `transports` may be a function, and upstream tests
+  already run `createGatewayRuntime` with schema-backed executors
+  (`packages/runtime/tests/subgraph.test.ts`, `packages/plugins/prometheus/tests/prometheus.spec.ts`).
+  A subgraph needs a placeholder URL at composition, or it has no transport entry.
+- **The book covers federation** (DOC-6, from plan 2), so the adapter pattern diverges from a passage,
+  not from silence.
+- **Hive Gateway ships a query-planner handler** (`unifiedGraphHandler` from
+  `@graphql-hive/router-runtime`) with a `useQueryPlan` plugin. The harness ran it through the same
+  local executors with the same result. Plan 5 decides whether to recommend it.
+- The package manager's release-age rule blocked the releases the corpus holds (FRIC-2). The harness ran
+  one major version behind for the gateway runtime.
 
 
 ## Decision Log
 
-(None yet.)
+- Decision: Build an executed harness in this repository (`fixtures/serving-harness/`), although the
+  MasterPlan excluded a proof of concept and this plan allowed one only if the user authorized it.
+  Rationale: the user asked for the patterns to be right because two platforms will use them, and
+  source reading could not settle the hub, context and subscription questions. The harness then found
+  three designs that were wrong as planned. It is evidence, not Madoguchi's proof of concept. Recorded
+  as [ADR 0003](../adr/0003-keep-an-executed-harness-as-the-evidence-for-patterns.md).
+  Date: 2026-11-26
+- Decision: The in-process pattern's relationship is `supplements`, not `gap`.
+  Rationale: the behavior is executed at gateway runtime 2.14.1 and read at 3.0.0. What remains open
+  (3.0.0 in execution, overhead, Node.js) is listed in the pattern's Evidence section.
+  Date: 2026-11-26
+- Decision: Do not bypass the seven-day release-age rule. Run the newest allowed versions and label
+  them.
+  Rationale: the rule is the user's supply-chain guardrail. Evidence one major version back, stated
+  plainly, is better than evidence obtained by weakening it.
+  Date: 2026-11-26
+- Decision: The adapter pattern's baseline is DOC-6, and its relationship is `diverges`.
+  Rationale: the book's federation passage is the nearest baseline, and the pattern departs from its
+  central assumption that services expose GraphQL.
+  Date: 2026-11-26
 
 
 ## Outcomes & Retrospective
 
-(To be filled during and after implementation.)
+Completed 2026-11-26. Three composition patterns are published, each with upstream commits and files
+and with named harness checks. The harness (25 checks) is the larger outcome: it turned the planned
+`gap` into executed evidence, and it corrected the design in three places before any platform built on
+it. The patterns now differ from Madoguchi's draft specification in those three places (the hub asks
+the owner, a subscription renews its read scope, and waits end on abort), and on the
+`@apollo/subgraph` pin.
+
+Still open, and stated in the patterns: execution on gateway runtime 3.0.0 (possible from 2026-11-30),
+the overhead of planning and merging against a single schema, Node.js, and the architecture checks,
+which are described and not implemented.
+
+Friction: FRIC-1 (Pothos federation plugin and `@apollo/subgraph` 2.15+) accepted with a pin and a
+guard check. FRIC-2 (release-age rule) accepted, with the re-run date recorded. ADR 0003 records the
+harness decision.
 
 
 ## Context and Orientation

@@ -1,0 +1,4 @@
+# composition Update Log
+
+## 2026-11-26
+* **Addition**: Publish three composition patterns: subgraphs as context adapters, entity ownership and the node hub, and in-process execution and request context, with executed evidence from the serving harness.

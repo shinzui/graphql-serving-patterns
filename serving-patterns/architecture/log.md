@@ -1,5 +1,11 @@
 # architecture Update Log
 
+## 2026-11-26
+
+* **Update**: Publish the composition rows; the gateway runtime row moves from gap to supplements on executed evidence.
+
+* **Update**: Require the upstream commit, not the corpus wrapper commit, for upstream evidence; define executed evidence as a check in the serving harness transcript.
+
 ## 2026-11-25
 
 * **Update**: Add five source-map rows for the published book notes DOC-2 to DOC-6.

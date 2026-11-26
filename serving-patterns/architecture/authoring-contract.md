@@ -4,7 +4,7 @@ title: "Authoring serving patterns"
 description: "Relate every pattern to a named baseline, keep the book and upstream source layers apart, and make departures from the book explicit."
 generated:
   by: process:claude-code
-  at: "2026-11-25T23:45:00Z"
+  at: "2026-11-26T00:07:22Z"
 resource: mori://shinzui/graphql-serving-patterns/docs/architecture-authoring-contract
 tags: [graphql, serving, authoring]
 status: current
@@ -36,8 +36,12 @@ Keiro contract is not a pattern.
 - **Adaptation.** Application guides written about the book, in
   [`mori://shinzui/event-sourcing-full-app-patterns`](mori://shinzui/event-sourcing-full-app-patterns).
   A guide's recommendation is never presented as the book's.
-- **Upstream.** Library sources and specifications. Cite the exact corpus revision you read (for example
-  Hive Gateway at `01e2ea4e`) and the file. If the corpus moves, re-read before citing the new revision.
+- **Upstream.** Library sources and specifications. Cite the **upstream commit** you read and the file.
+  The Mori corpus holds each upstream project as a Git subtree inside a local wrapper repository, so the
+  wrapper's own commit means nothing upstream. Take the upstream commit from the wrapper's subtree
+  history (`git log --grep "^Add '" --grep "^Merge commit '"`), and add the wrapper commit only as a
+  local convenience. For example, Hive Gateway at upstream `61ba30d4` (corpus wrapper `01e2ea4e`). If
+  the corpus moves, re-read before citing the new commit. Cite a specification by URL and the date read.
 
 **The book grounds this catalog. It does not bind it.** The book describes a single Java, Spring and
 PostgreSQL application with one GraphQL service. Where its choice does not fit a federated edge over
@@ -58,9 +62,14 @@ A `Pattern` concept lives in a subject folder (`composition/`, `reads/`, `live/`
 5. `Alternatives and divergences`: the options considered, and for every divergence the departed
    baseline or book passage, the changed decision, when to choose it, its cost, and the guarantee it keeps.
 6. `Failure and recovery`: what breaks, what the client observes, and how it recovers.
-7. `Evidence`: source revisions and files, with each example labeled **illustrative**, **statically
+7. `Evidence`: upstream commits and files, with each example labeled **illustrative**, **statically
    checked** or **executed**. A cited upstream test is source evidence unless its execution in this
    repository is recorded. A pattern never claims a running implementation it has not observed.
+
+**Executed** has one meaning here: a named check in the
+[serving harness transcript](../../docs/validation/serving-harness.md), which records the exact package
+versions that ran. When those versions differ from the cited source, the pattern says so. The harness
+proves behavior, not cost. A claim about latency or overhead needs a measurement of its own.
 
 Frontmatter adds two fields to the profile's:
 

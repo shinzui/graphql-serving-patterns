@@ -52,6 +52,8 @@ serving-harness, 2026-11-26, bun 1.4.4
 PASS composition: four Pothos subgraphs compose, with the federation, relay and dataloader plugins in one builder
   obs  subgraphs: directory, documents, conversations, node
   obs  Node is declared in 4 subgraphs and composes as one interface with 4 implementers
+PASS composition: a second subgraph that defines an owned field is rejected at build time
+  obs  composition error: Non-shareable field "Document.title" is resolved from multiple subgraphs: it is resolved from subgraphs "documents" and "intruder" and defined as non-shareable in all of them
 PASS pin guard: the installed @apollo/subgraph still exports what @pothos/plugin-federation imports
   obs  @apollo/subgraph 2.14.4: 2.15.0 and later no longer export these three names
 PASS in-process: a federated supergraph runs through createGatewayRuntime with local executors
@@ -73,6 +75,10 @@ PASS node hub: unknown, missing and hidden objects are null, without errors
 PASS node hub defect: a hub that returns a stub without asking the owner invents objects
   obs  selecting only id: the missing and the hidden document both come back as objects
   obs  selecting a non-null owner field: null, with the error "Cannot return null for non-nullable field Document.title."
+PASS node hub: a malformed ID is an input error, and an unavailable owner fails only its own nodes
+  obs  malformed -> BAD_USER_INPUT; owner down -> nodes[0] null with an error at ["nodes",0], nodes[1] resolved
+PASS references: a reference to a missing object keeps its id, and is null with an error once an owner field is selected
+  obs  author { id } -> the reference; author { id displayName } -> null, "Cannot return null for non-nullable field Principal.displayName."
 PASS mutation: one owner command, a typed result, and the changed nodes with a position
   obs  subgraph executions: conversations -> directory
   obs  the same requestId again: replayed=true, same message, nothing written twice
@@ -104,7 +110,7 @@ PASS plan artifact: the query-planner handler yields a plan per operation and st
 PASS plan artifact: a subscription is planned too, and each event runs the rest of the plan
   obs  event under the query-planner handler: Third by Ada; executions: conversations -> directory
 
-all 22 checks passed
+all 25 checks passed
 ```
 
 ## What the transcript does not show

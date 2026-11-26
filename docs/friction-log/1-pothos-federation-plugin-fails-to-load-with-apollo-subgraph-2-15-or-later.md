@@ -6,7 +6,7 @@ generated:
   by: "claude-code/claude-fable-5-2"
   at: "2026-11-26T00:05:00Z"
 frictionId: FRIC-1
-status: logged
+status: "accepted"
 impact: detour
 kind: interface
 origin: "mori://shinzui/graphql-serving-patterns"
@@ -16,6 +16,11 @@ plan: "docs/plans/3-document-schema-composition-and-in-process-execution-pattern
 workaround: "Pin @apollo/subgraph to 2.14.4 exactly, and guard the pin with a harness check"
 tags:
   - "federation"
+resolution: "The catalog pins @apollo/subgraph at 2.14.x for @pothos/plugin-federation 4.5.4 and guards the pin with a harness check; reporting it to Pothos upstream is left to the user."
+amended:
+  - by: "claude-code/claude-fable-5-2"
+    at: "2026-11-26T00:11:28Z"
+    change: "Accepted with a pin: the plugin's peer range cannot be changed from here, and the pattern documents the constraint."
 ---
 # Pothos federation plugin fails to load with @apollo/subgraph 2.15 or later
 

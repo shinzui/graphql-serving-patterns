@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unifiedGraphHandler, useQueryPlan } from '@graphql-hive/router-runtime';
-import { compose, createServingGateway, query, request, subscribe, type Serving } from './gateway';
-import { createWorld, cursorOf, encodeGlobalID as g } from './runtime';
+import { buildSubgraphs, compose, createServingGateway, query, request, subscribe, type Serving } from './gateway';
+import { createSubgraphBuilder, createWorld, cursorOf, encodeGlobalID as g } from './runtime';
 
 const results: string[] = [];
 let failed = 0;
@@ -83,6 +83,18 @@ await check('composition: four Pothos subgraphs compose, with the federation, re
   assert.equal(sdl.match(/^type PageInfo/gm)?.length, 1);
   obs(`subgraphs: ${subgraphs.map((s) => s.manifest.name).join(', ')}`);
   obs(`Node is declared in ${subgraphs.length} subgraphs and composes as one interface with 4 implementers`);
+});
+
+await check('composition: a second subgraph that defines an owned field is rejected at build time', async (obs) => {
+  const intruder = createSubgraphBuilder();
+  const Document = intruder.objectRef<{ id: string }>('Document');
+  intruder.node(Document, { id: { resolve: (d) => d.id }, fields: (t) => ({ title: t.string({ nullable: false, resolve: () => 'mine' }) }) });
+  intruder.asEntity(Document, { key: intruder.selection<{ id: string }>('id'), resolveReference: (ref) => ref });
+  const manifest = { name: 'intruder', adapts: [], nodes: {}, extends: [] };
+  const { result } = compose([...buildSubgraphs(), { manifest, schema: intruder.toSubGraphSchema({}) }]);
+  assert.ok(result.errors?.length);
+  assert.equal(result.supergraphSdl, undefined);
+  obs(`composition error: ${result.errors![0]!.message.split('\n')[0]}`);
 });
 
 await check('pin guard: the installed @apollo/subgraph still exports what @pothos/plugin-federation imports', async (obs) => {
@@ -171,6 +183,34 @@ await check('node hub defect: a hub that returns a stub without asking the owner
   assert.match(withField.errors![0].message, /Cannot return null for non-nullable field Document.title/);
   obs(`selecting only id: the missing and the hidden document both come back as objects`);
   obs(`selecting a non-null owner field: null, with the error "${withField.errors![0].message}"`);
+});
+
+await check('node hub: a malformed ID is an input error, and an unavailable owner fails only its own nodes', async (obs) => {
+  const s = createServingGateway();
+  const malformed = await query(s, `{ node(id: "!!!") { id } }`);
+  assert.equal(malformed.data.node, null);
+  assert.equal(malformed.errors![0].extensions.code, 'BAD_USER_INPUT');
+  s.world.owners.documents.getMany = async () => {
+    throw new Error('documents owner is down');
+  };
+  const partial = await query(s, MIXED, { ids: [g('Document', 'd1'), g('Message', 'm2')] });
+  assert.equal(partial.data.nodes[0], null);
+  assert.equal(partial.data.nodes[1].body, 'Second');
+  assert.deepEqual(partial.errors!.map((e: { path: unknown[] }) => e.path.slice(0, 2)), [['nodes', 0]]);
+  obs(`malformed -> ${malformed.errors![0].extensions.code}; owner down -> nodes[0] null with an error at ${JSON.stringify(partial.errors![0].path)}, nodes[1] resolved`);
+});
+
+await check('references: a reference to a missing object keeps its id, and is null with an error once an owner field is selected', async (obs) => {
+  const s = createServingGateway();
+  s.world.db.messages.get('m1')!.authorId = 'gone';
+  const idOnly = await query(s, `query($id: ID!) { node(id: $id) { ... on Message { author { id } } } }`, { id: g('Message', 'm1') });
+  assert.deepEqual(idOnly.data.node.author, { id: g('Principal', 'gone') });
+  assert.equal(idOnly.errors, undefined);
+  const withField = await query(s, `query($id: ID!) { node(id: $id) { ... on Message { body author { id displayName } } } }`, { id: g('Message', 'm1') });
+  assert.equal(withField.data.node.author, null);
+  assert.equal(withField.data.node.body, 'First');
+  assert.match(withField.errors![0].message, /non-nullable field Principal.displayName/);
+  obs(`author { id } -> the reference; author { id displayName } -> null, "${withField.errors![0].message}"`);
 });
 
 // ------------------------------------------------------------------ mutations
