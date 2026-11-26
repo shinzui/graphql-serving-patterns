@@ -1,0 +1,430 @@
+// Run every check and print a transcript: bun verify.ts
+// A check fails the run when an assertion fails. Lines starting with "obs" are observations.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { unifiedGraphHandler, useQueryPlan } from '@graphql-hive/router-runtime';
+import { compose, createServingGateway, query, request, subscribe, type Serving } from './gateway';
+import { createWorld, cursorOf, encodeGlobalID as g } from './runtime';
+
+const results: string[] = [];
+let failed = 0;
+async function check(name: string, run: (obs: (line: string) => void) => Promise<void>) {
+  const notes: string[] = [];
+  try {
+    let timer: ReturnType<typeof setTimeout>;
+    await Promise.race([
+      run((line) => notes.push(`  obs  ${line}`)),
+      new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('timed out after 10s')), 10_000))),
+    ]).finally(() => clearTimeout(timer));
+    results.push(`PASS ${name}`, ...notes);
+  } catch (error) {
+    failed++;
+    results.push(`FAIL ${name}`, ...notes, `  ${String((error as Error).message).split('\n').slice(0, 6).join('\n  ')}`);
+  }
+}
+const version = (name: string) => JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version as string;
+const subgraphsCalled = (s: Serving) => s.calls.map((c) => c.subgraph);
+const event = async (sub: Awaited<ReturnType<typeof subscribe>>, timeoutMs?: number) => {
+  const next = await sub.next(timeoutMs);
+  return 'payload' in next ? next.payload : next;
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+const SCREEN = /* GraphQL */ `
+  query DocumentDiscussionScreen($id: ID!) {
+    viewer { id displayName }
+    document(id: $id) {
+      id title revision
+      discussion {
+        id revision closed
+        messages(first: 20) {
+          visibleAsOf
+          edges { cursor node { id body author { id displayName } } }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+`;
+const POST = /* GraphQL */ `
+  mutation PostMessage($requestId: String!, $threadId: ID!, $body: String!) {
+    postMessage(requestId: $requestId, threadId: $threadId, body: $body) {
+      __typename
+      ... on MutationPostMessageSuccess {
+        data { replayed visibleAsOf message { id body author { displayName } } thread { id revision } }
+      }
+      ... on MutationRejection { message }
+    }
+  }
+`;
+const NODE_UPDATED = /* GraphQL */ `
+  subscription ThreadUpdated($id: ID!) {
+    nodeUpdated(id: $id) {
+      visibleAsOf
+      node { __typename id ... on Thread { revision closed } }
+    }
+  }
+`;
+const EDGE_ADDED = /* GraphQL */ `
+  subscription ThreadMessageAdded($threadId: ID!, $after: String) {
+    threadMessageEdgeAdded(threadId: $threadId, after: $after) {
+      cursor visibleAsOf node { id body author { displayName } }
+    }
+  }
+`;
+
+// ------------------------------------------------------------------ composition
+await check('composition: four Pothos subgraphs compose, with the federation, relay and dataloader plugins in one builder', async (obs) => {
+  const { subgraphs, result } = compose();
+  assert.equal(result.errors?.length ?? 0, 0, result.errors?.map((e) => e.message).join('; '));
+  const sdl = result.publicSdl!;
+  for (const type of ['Document', 'Thread', 'Message', 'Principal']) assert.match(sdl, new RegExp(`type ${type} implements Node`));
+  assert.match(sdl, /node\(id: ID!\): Node/);
+  assert.equal(sdl.match(/^type PageInfo/gm)?.length, 1);
+  obs(`subgraphs: ${subgraphs.map((s) => s.manifest.name).join(', ')}`);
+  obs(`Node is declared in ${subgraphs.length} subgraphs and composes as one interface with 4 implementers`);
+});
+
+await check('pin guard: the installed @apollo/subgraph still exports what @pothos/plugin-federation imports', async (obs) => {
+  const internals = await import('@apollo/subgraph/dist/types.js');
+  for (const name of ['EntityType', 'entitiesField', 'serviceField']) assert.ok(name in internals, `${name} is missing`);
+  obs(`@apollo/subgraph ${version('@apollo/subgraph')}: 2.15.0 and later no longer export these three names`);
+});
+
+// ------------------------------------------------------------------ in-process execution
+await check('in-process: a federated supergraph runs through createGatewayRuntime with local executors', async (obs) => {
+  const s = createServingGateway();
+  const r = await query(s, SCREEN, { id: g('Document', 'd1') });
+  assert.equal(r.errors, undefined);
+  assert.equal(r.data.document.title, 'Quarterly plan');
+  assert.equal(r.data.document.discussion.messages.edges.length, 3);
+  assert.equal(r.data.document.discussion.messages.edges[1].node.author.displayName, 'Grace');
+  assert.deepEqual([...new Set(s.transportKinds)], ['http']);
+  obs(`subgraph executions, in order: ${subgraphsCalled(s).join(' -> ')}`);
+  obs(`transport kind the supergraph asked for: ${[...new Set(s.transportKinds)].join(', ')} (ignored: every executor is local)`);
+});
+
+await check('request context: one object is built per operation and reaches every subgraph by reference', async (obs) => {
+  const s = createServingGateway();
+  await query(s, SCREEN, { id: g('Document', 'd1') });
+  assert.equal(s.contexts.length, 1);
+  assert.ok(s.calls.length >= 4);
+  assert.ok(s.calls.every((c) => c.serving === s.contexts[0]));
+  assert.deepEqual([...s.contexts[0]!.seenBy].sort(), ['conversations', 'directory', 'documents']);
+  obs(`${s.calls.length} subgraph executions shared context ${s.contexts[0]!.requestId}`);
+});
+
+await check('batching: loaders keyed by owner operation and one authorization batcher are shared across subgraphs', async (obs) => {
+  const s = createServingGateway();
+  await query(s, SCREEN, { id: g('Document', 'd1') });
+  const calls = s.world.calls;
+  const principalIds = calls.filter((c) => c.startsWith('directory.principalsGetMany')).join(' ').match(/p\d/g) ?? [];
+  // three messages by two authors, plus the viewer: each principal is fetched once
+  assert.deepEqual([...principalIds].sort(), ['p1', 'p2']);
+  assert.equal(calls.filter((c) => c.startsWith('documents.getMany')).length, 1);
+  assert.equal(calls.filter((c) => c.startsWith('conversations.messagesByThread')).length, 1);
+  obs(`owner calls: ${calls.join(' ; ')}`);
+  obs(`authorization flushes: ${s.contexts[0]!.scope.authorization.flushes} (one per wave of dependent checks)`);
+});
+
+await check('per-subgraph hook: onSubgraphExecute sees each local execution by subgraph name', async (obs) => {
+  const seen: string[] = [];
+  const s = createServingGateway({ plugins: [{ onSubgraphExecute: ({ subgraphName }: { subgraphName: string }) => void seen.push(subgraphName) }] });
+  await query(s, SCREEN, { id: g('Document', 'd1') });
+  assert.deepEqual(seen, subgraphsCalled(s));
+  obs(`hook saw: ${seen.join(', ')}`);
+});
+
+// ------------------------------------------------------------------ node hub
+await check('node hub: node(id) is routed by type and resolved by the owner, with one owner fetch', async (obs) => {
+  const s = createServingGateway();
+  const r = await query(s, `query($id: ID!) { node(id: $id) { __typename id ... on Document { title discussion { id } } } }`, { id: g('Document', 'd1') });
+  assert.equal(r.errors, undefined);
+  assert.deepEqual(r.data.node, { __typename: 'Document', id: g('Document', 'd1'), title: 'Quarterly plan', discussion: { id: g('Thread', 't1') } });
+  assert.equal(s.world.calls.filter((c) => c.startsWith('documents.getMany')).length, 1);
+  obs(`subgraph executions: ${subgraphsCalled(s).join(' -> ')}`);
+  obs(`the hub's check and the owner's entity resolution shared one documents.getMany call`);
+});
+
+const MIXED = /* GraphQL */ `
+  query($ids: [ID!]!) {
+    nodes(ids: $ids) { __typename id ... on Document { title } ... on Message { body } ... on Principal { displayName } ... on Thread { revision } }
+  }
+`;
+const mixedIds = [g('Document', 'd1'), g('Message', 'm2'), g('Principal', 'p1'), g('Widget', 'w1'), g('Document', 'missing'), g('Document', 'd2'), g('Thread', 't1')];
+
+await check('node hub: unknown, missing and hidden objects are null, without errors', async (obs) => {
+  const s = createServingGateway();
+  const r = await query(s, MIXED, { ids: mixedIds }, 'p2'); // p2 may not view d2
+  assert.equal(r.errors, undefined);
+  assert.deepEqual(r.data.nodes.map((n: { __typename: string } | null) => n?.__typename ?? null), ['Document', 'Message', 'Principal', null, null, null, 'Thread']);
+  obs(`nodes -> ${r.data.nodes.map((n: { __typename: string } | null) => n?.__typename ?? 'null').join(', ')}`);
+  obs(`owner calls: ${s.world.calls.join(' ; ')}`);
+});
+
+await check('node hub defect: a hub that returns a stub without asking the owner invents objects', async (obs) => {
+  const s = createServingGateway({ hub: { confirmWithOwner: false } });
+  const idsOnly = await query(s, `query($ids: [ID!]!) { nodes(ids: $ids) { __typename id } }`, { ids: [g('Document', 'missing'), g('Document', 'd2')] }, 'p2');
+  assert.deepEqual(idsOnly.data.nodes.map((n: { __typename: string } | null) => n?.__typename ?? null), ['Document', 'Document']);
+  const withField = await query(s, MIXED, { ids: [g('Document', 'missing')] }, 'p2');
+  assert.equal(withField.data.nodes[0], null);
+  assert.match(withField.errors![0].message, /Cannot return null for non-nullable field Document.title/);
+  obs(`selecting only id: the missing and the hidden document both come back as objects`);
+  obs(`selecting a non-null owner field: null, with the error "${withField.errors![0].message}"`);
+});
+
+// ------------------------------------------------------------------ mutations
+await check('mutation: one owner command, a typed result, and the changed nodes with a position', async (obs) => {
+  const s = createServingGateway();
+  const r = await query(s, POST, { requestId: 'r-1', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
+  assert.equal(r.errors, undefined);
+  assert.equal(r.data.postMessage.__typename, 'MutationPostMessageSuccess');
+  const data = r.data.postMessage.data;
+  assert.deepEqual(data, {
+    replayed: false,
+    visibleAsOf: 'conversations:4',
+    message: { id: g('Message', 'm4'), body: 'Fourth', author: { displayName: 'Grace' } },
+    thread: { id: g('Thread', 't1'), revision: 4 },
+  });
+  assert.equal(s.world.calls.filter((c) => c.startsWith('conversations.postMessage')).length, 1);
+  assert.equal(subgraphsCalled(s)[0], 'conversations');
+  obs(`subgraph executions: ${subgraphsCalled(s).join(' -> ')}`);
+
+  const again = await query(s, POST, { requestId: 'r-1', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
+  assert.equal(again.data.postMessage.data.replayed, true);
+  assert.equal(again.data.postMessage.data.message.id, g('Message', 'm4'));
+  assert.equal(s.world.db.messages.size, 4);
+  obs(`the same requestId again: replayed=true, same message, nothing written twice`);
+});
+
+await check('mutation: an owner rejection is a typed payload member, and a missing sign-in is a top-level error', async (obs) => {
+  const s = createServingGateway();
+  const closed = await query(s, POST, { requestId: 'r-2', threadId: g('Thread', 't2'), body: 'x' }, 'p1');
+  assert.equal(closed.errors, undefined);
+  assert.deepEqual(closed.data.postMessage, { __typename: 'ThreadClosed', message: 'The thread is closed' });
+  const hidden = await query(s, POST, { requestId: 'r-3', threadId: g('Thread', 't2'), body: 'x' }, 'p2');
+  assert.equal(hidden.data.postMessage.__typename, 'ThreadNotFound');
+  const anonymous = await query(s, POST, { requestId: 'r-4', threadId: g('Thread', 't1'), body: 'x' }, null);
+  assert.equal(anonymous.errors![0].extensions.code, 'UNAUTHENTICATED');
+  obs(`closed thread -> ${closed.data.postMessage.__typename}; thread the caller may not see -> ${hidden.data.postMessage.__typename}; no sign-in -> ${anonymous.errors![0].extensions.code}`);
+});
+
+// ------------------------------------------------------------------ live screens
+await check('nodeUpdated: a snapshot on attach, then one owner-resolved event per change', async (obs) => {
+  const s = createServingGateway();
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  assert.match(sub.contentType ?? '', /text\/event-stream/);
+  const first = (await event(sub)) as { data: any };
+  assert.deepEqual(first.data.nodeUpdated, { visibleAsOf: null, node: { __typename: 'Thread', id: g('Thread', 't1'), revision: 3, closed: false } });
+  await settle();
+  await query(s, POST, { requestId: 'r-10', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
+  const second = (await event(sub)) as { data: any };
+  assert.deepEqual(second.data.nodeUpdated, { visibleAsOf: 'conversations:4', node: { __typename: 'Thread', id: g('Thread', 't1'), revision: 4, closed: false } });
+  const subscription = s.contexts[0]!;
+  assert.ok(s.calls.filter((c) => c.serving === subscription).length >= 3);
+  assert.equal(subscription.principalId, 'p1');
+  assert.ok(subscription.scopes >= 2);
+  obs(`subgraph executions for the subscription: ${s.calls.filter((c) => c.serving === subscription).map((c) => c.subgraph).join(' -> ')}`);
+  obs(`one context for the whole subscription, ${subscription.scopes} read scopes`);
+  await sub.close();
+  await settle();
+  assert.equal(s.world.activeListeners(), 0);
+  obs(`after the client disconnects: ${s.world.activeListeners()} listeners remain`);
+});
+
+await check('subscription defect: one read scope for the whole subscription serves a stale object', async (obs) => {
+  const s = createServingGateway({ world: createWorld({ scopePerEvent: false }) });
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  await event(sub);
+  await settle();
+  await query(s, POST, { requestId: 'r-11', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
+  const second = (await event(sub)) as { data: any };
+  assert.equal(second.data.nodeUpdated.visibleAsOf, 'conversations:4');
+  assert.equal(second.data.nodeUpdated.node.revision, 3); // the owner is at 4
+  assert.equal(s.world.db.threads.get('t1')!.revision, 4);
+  obs(`the event says visibleAsOf conversations:4 and carries revision ${second.data.nodeUpdated.node.revision}: the loader cached the thread at attach time`);
+  await sub.close();
+});
+
+await check('attachment: a change that lands between the attach and the snapshot is delivered', async (obs) => {
+  const s = createServingGateway();
+  s.world.hooks.afterAttach = () => {
+    s.world.hooks.afterAttach = undefined;
+    const thread = s.world.db.threads.get('t1')!;
+    thread.closed = true;
+    thread.revision = 9;
+    s.world.publishChange('Thread', 't1', 9);
+  };
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  const first = (await event(sub)) as { data: any };
+  const second = (await event(sub, 500)) as { data: any };
+  assert.equal(first.data.nodeUpdated.node.revision, 9); // the snapshot already reads the new state
+  assert.equal(second.data?.nodeUpdated.visibleAsOf, 'conversations:9');
+  obs(`eager attach: snapshot at revision ${first.data.nodeUpdated.node.revision}, then the signal's event (${second.data.nodeUpdated.visibleAsOf})`);
+  await sub.close();
+});
+
+await check('attachment defect: an iterator that is not yet listening loses the same change', async (obs) => {
+  const s = createServingGateway({ hub: { lazyAttach: true } });
+  s.world.hooks.afterAttach = () => {
+    s.world.hooks.afterAttach = undefined;
+    s.world.publishChange('Thread', 't1', 9);
+  };
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  await event(sub);
+  const second = await event(sub, 300);
+  assert.deepEqual(second, { timeout: true });
+  obs(`lazy attach: the snapshot arrives and the signal published before the first next() never does`);
+  await sub.close();
+});
+
+await check('connection subscription: edges after the cursor first, then live edges, in order and once', async (obs) => {
+  const s = createServingGateway();
+  const screen = await query(s, SCREEN, { id: g('Document', 'd1') });
+  const endCursor = screen.data.document.discussion.messages.pageInfo.endCursor;
+  assert.equal(endCursor, cursorOf('m3'));
+  // a message is posted after the query and before the subscription attaches
+  await query(s, POST, { requestId: 'r-20', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
+  const sub = await subscribe(s, EDGE_ADDED, { threadId: g('Thread', 't1'), after: endCursor });
+  const bodies: string[] = [];
+  bodies.push(((await event(sub)) as { data: any }).data.threadMessageEdgeAdded.node.body);
+  await settle();
+  for (const [i, body] of ['Fifth', 'Sixth', 'Seventh'].entries())
+    await query(s, POST, { requestId: `r-2${i + 1}`, threadId: g('Thread', 't1'), body }, 'p1');
+  for (let i = 0; i < 3; i++) bodies.push(((await event(sub)) as { data: any }).data.threadMessageEdgeAdded.node.body);
+  assert.deepEqual(bodies, ['Fourth', 'Fifth', 'Sixth', 'Seventh']);
+  assert.deepEqual(await event(sub, 200), { timeout: true });
+  obs(`edges delivered: ${bodies.join(', ')}; the first was written between the query and the attach`);
+  await sub.close();
+});
+
+await check('live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on revocation, NOT_FOUND at the start', async (obs) => {
+  const s = createServingGateway();
+  const edges = await subscribe(s, EDGE_ADDED, { threadId: g('Thread', 't1'), after: cursorOf('m3') });
+  await settle();
+  s.world.publishChange('Thread', 't1', 99, true);
+  const reset = (await event(edges)) as { errors: any[] };
+  assert.equal(reset.errors[0].extensions.code, 'RESYNC_REQUIRED');
+  assert.deepEqual(await event(edges), { complete: true });
+
+  const node = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') }, 'p2');
+  await event(node);
+  await settle();
+  s.world.db.viewers.get('d1')!.delete('p2');
+  s.world.publishChange('Thread', 't1', 100);
+  const revoked = (await event(node)) as { errors: any[]; data?: unknown };
+  assert.equal(revoked.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal(revoked.data ?? null, null);
+  assert.deepEqual(await event(node), { complete: true });
+
+  const unknown = await subscribe(s, NODE_UPDATED, { id: g('Widget', 'w1') });
+  const notFound = (await event(unknown)) as { errors: any[] };
+  assert.equal(notFound.errors[0].extensions.code, 'NOT_FOUND');
+  obs(`reset -> ${reset.errors[0].extensions.code}, then complete; revoked -> ${revoked.errors[0].extensions.code}, no data, then complete; unknown -> ${notFound.errors[0].extensions.code}`);
+  await settle();
+  assert.equal(s.world.activeListeners(), 0);
+});
+
+await check('nodeUpdated after a signal reset: the next event is still a correct full read', async (obs) => {
+  const s = createServingGateway();
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  await event(sub);
+  await settle();
+  s.world.db.threads.get('t1')!.revision = 50;
+  s.world.publishChange('Thread', 't1', 50, true);
+  const next = (await event(sub)) as { data: any };
+  assert.equal(next.data.nodeUpdated.node.revision, 50);
+  obs(`a node event re-reads the node, so a reset costs nothing: revision ${next.data.nodeUpdated.node.revision}`);
+  await sub.close();
+});
+
+await check('cancellation: a client that disconnects aborts the signal the owner calls receive', async (obs) => {
+  const s = createServingGateway();
+  let release!: () => void;
+  const reached = new Promise<void>((resolve) => {
+    s.world.hooks.beforeDocumentsRead = () => {
+      resolve();
+      return new Promise<void>((r) => (release = r));
+    };
+  });
+  const controller = new AbortController();
+  const pending = (s.gateway as unknown as { fetch: typeof fetch })
+    .fetch('http://edge.local/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-principal': 'p1' },
+      body: JSON.stringify({ query: `query($id: ID!) { document(id: $id) { title } }`, variables: { id: g('Document', 'd1') } }),
+      signal: controller.signal,
+    })
+    .catch((error: Error) => error);
+  await reached;
+  const before = s.contexts[0]!.signal?.aborted;
+  controller.abort();
+  await settle();
+  const after = s.contexts[0]!.signal?.aborted;
+  release();
+  await pending;
+  obs(`context.signal.aborted before the client aborts: ${before}; after: ${after}`);
+  assert.equal(before, false);
+  assert.equal(after, true);
+});
+
+// ------------------------------------------------------------------ operations
+await check('persisted operations: a known document runs by id, an arbitrary document is refused', async (obs) => {
+  const store: Record<string, string> = { screen: SCREEN, threadUpdated: NODE_UPDATED };
+  const s = createServingGateway({
+    gatewayOptions: { persistedDocuments: { getPersistedOperation: (id: string) => store[id] ?? null, allowArbitraryDocuments: false } },
+  });
+  const byId = await request(s, { extensions: { persistedQuery: { version: 1, sha256Hash: 'screen' } }, variables: { id: g('Document', 'd1') } });
+  assert.equal(byId.body.data.document.title, 'Quarterly plan');
+  const arbitrary = await request(s, { query: `{ viewer { id } }` });
+  assert.equal(arbitrary.body.data, undefined);
+  const unknown = await request(s, { extensions: { persistedQuery: { version: 1, sha256Hash: 'nope' } } });
+  assert.equal(unknown.body.data, undefined);
+  obs(`by id: ${byId.status}; arbitrary document: ${arbitrary.status} "${arbitrary.body.errors![0].message}"; unknown id: ${unknown.status} "${unknown.body.errors![0].message}"`);
+});
+
+await check('plan artifact: the query-planner handler yields a plan per operation and still executes locally', async (obs) => {
+  const plans: any[] = [];
+  const s = createServingGateway({
+    gatewayOptions: { unifiedGraphHandler },
+    plugins: [useQueryPlan({ onQueryPlan: (plan) => void plans.push(plan) })],
+  });
+  const planned = await query(s, SCREEN, { id: g('Document', 'd1') });
+  const stitched = await query(createServingGateway(), SCREEN, { id: g('Document', 'd1') });
+  assert.deepEqual(planned, stitched);
+  assert.equal(plans.length, 1);
+  const services: string[] = [];
+  JSON.stringify(plans[0], (key, value) => (key === 'serviceName' && services.push(value), value));
+  assert.ok(s.calls.every((c) => c.serving === s.contexts[0]));
+  assert.deepEqual([...new Set(services)].sort(), ['conversations', 'directory', 'documents']);
+  obs(`plan root: ${plans[0].kind}; fetches by subgraph, in plan order: ${services.join(' -> ')}`);
+  obs(`executed locally: ${subgraphsCalled(s).join(' -> ')}`);
+});
+
+await check('plan artifact: a subscription is planned too, and each event runs the rest of the plan', async (obs) => {
+  const plans: any[] = [];
+  const s = createServingGateway({
+    gatewayOptions: { unifiedGraphHandler },
+    plugins: [useQueryPlan({ onQueryPlan: (plan) => void plans.push(plan) })],
+  });
+  const sub = await subscribe(s, EDGE_ADDED, { threadId: g('Thread', 't1'), after: cursorOf('m2') });
+  const first = (await event(sub)) as { data: any };
+  assert.equal(first.data.threadMessageEdgeAdded.node.body, 'Third');
+  assert.equal(first.data.threadMessageEdgeAdded.node.author.displayName, 'Ada');
+  obs(`event under the query-planner handler: ${first.data.threadMessageEdgeAdded.node.body} by ${first.data.threadMessageEdgeAdded.node.author.displayName}; executions: ${subgraphsCalled(s).join(' -> ')}`);
+  await sub.close();
+});
+
+console.log(
+  [
+    `serving-harness, ${new Date().toISOString().slice(0, 10)}, bun ${Bun.version}`,
+    ...['@graphql-hive/gateway-runtime', '@graphql-hive/router-runtime', '@graphql-mesh/transport-common', '@theguild/federation-composition', '@pothos/core', '@pothos/plugin-federation', '@pothos/plugin-relay', '@pothos/plugin-dataloader', '@pothos/plugin-errors', '@apollo/subgraph', 'graphql-yoga', 'graphql'].map(
+      (name) => `  ${name} ${version(name)}`,
+    ),
+    '',
+    ...results,
+    '',
+    failed ? `${failed} check(s) failed` : `all ${results.filter((line) => line.startsWith('PASS')).length} checks passed`,
+  ].join('\n'),
+);
+process.exit(failed ? 1 : 0);

@@ -51,6 +51,15 @@ in  Schema.Project::{
         , description = Some
             "Page-checked notes on the GraphQL and live-query passages of the book, and their validation record"
         }
+      , Schema.OkfBundle::{
+        , name = "friction-log"
+        , path = "docs/friction-log"
+        , profileBinding = Some
+            (Schema.ProfileBinding.Local "docs/friction-log/profile.dhall")
+        , okfVersion = "0.2"
+        , description = Some
+            "Friction met while implementing plans, before triage into bug reports and requests"
+        }
       ]
     , docs =
       [ Schema.DocRef::{
