@@ -16,6 +16,11 @@ provenance:
       at: 2026-11-25T23:37:04Z
       mode: "update"
       note: "Name the upstream commit beside each corpus wrapper commit."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-26T00:21:12Z
+      mode: "implement"
+      note: "Implement M1 to M3: four read and live patterns, the ordering model, ADR 0004."
 ---
 
 # Document query-first read and live-screen subscription patterns
@@ -43,30 +48,84 @@ rule, and shows that the naive rule loses updates.
 
 ## Progress
 
-- [ ] M1: `serving-patterns/reads/query-first-screens.md` and
+- [x] M1: `serving-patterns/reads/query-first-screens.md` and
       `serving-patterns/reads/batching-and-authorization-fan-in.md` are published and pass
-      `just check-docs`.
-- [ ] M2: The early check is accepted. One `nodeUpdated` subscription is traced through Hive Gateway's
+      `just check-docs`. Accepted 2026-11-26.
+- [x] M2: The early check is accepted. One `nodeUpdated` subscription is traced through Hive Gateway's
       federation subscription test, and `scripts/check-live-attachment.py` shows the recommended
       attachment rule loses no update across all interleavings while naive query-then-subscribe does.
-- [ ] M3: `serving-patterns/live/node-and-connection-subscriptions.md` and
-      `serving-patterns/live/change-signals-and-attachment.md` are published. ADR
-      `docs/adr/0003-attach-live-screens-with-an-initial-snapshot.md` is accepted.
+      Accepted 2026-11-26: `docs/validation/live-attachment.md` records the trace and the model's
+      output (0 of 220 orderings lose an update under attach-then-read; 19 of 120 with no snapshot; 51
+      of 440 with read-then-attach). `just test-checks` proves the model rejects both unsafe rules.
+      The harness executes a `Node`-typed `nodeUpdated` through the gateway runtime, so the
+      concrete-typed fallback is not needed.
+- [x] M3: `serving-patterns/live/node-and-connection-subscriptions.md` and
+      `serving-patterns/live/change-signals-and-attachment.md` are published. The ADR is
+      `docs/adr/0004-attach-live-screens-before-reading-their-snapshot.md`, because 0003 was taken by
+      the harness decision. Accepted 2026-11-26: `just check-docs HEAD` passes with 16 concepts and 28
+      published rows, and `just verify-harness` passes 30 checks.
 
 
 ## Surprises & Discoveries
 
-(None yet.)
+- **A snapshot does not close the gap by itself.** Read-then-attach loses the change in between, and
+  so does any check that loads the object before attaching, because the load is cached and becomes the
+  snapshot. The harness's own hub made that mistake and a check caught it. The rule is therefore
+  "attach, then read", not "emit a snapshot".
+- **Yoga's pub/sub iterator is lazy.** Nothing listens until its first read. Executed as a defect
+  check.
+- **The client does not need to compare `visibleAsOf` in the common case.** If it starts the
+  subscription after applying the query's response, delivery is already in order. A guard by node
+  revision is needed only when the two start together, or when a refetch races an event. The model
+  shows both.
+- **`visibleAsOf` has to be readable to be compared.** It is a shared value type with a scope and a
+  sequence. An opaque string only works when the server compares.
+- **Events that are reads need no continuity.** A node event and an edges-added event repair
+  themselves after a lost or reset signal. Only removals need `RESYNC_REQUIRED`. This replaced a
+  blanket rule that any gap ends the subscription.
+- **An owner outage during an event ends the subscription** with an error. Continuing would skip the
+  change.
+- **Pothos documents the loader lifetime problem** (`packages/plugin-dataloader/README.md`,
+  "Subscriptions"), which corroborates the read-scope rule from plan 3.
+- The plan's ban on claiming an executed federated subscription is superseded: the harness executes
+  one, at gateway runtime 2.14.1, and the patterns say so with that version.
 
 
 ## Decision Log
 
-(None yet.)
+- Decision: The attachment rule is attach, then read, then re-read on each signal, with the client
+  starting the subscription after the query's response
+  ([ADR 0004](../adr/0004-attach-live-screens-before-reading-their-snapshot.md)).
+  Rationale: it is the only server-side order that loses nothing in the model and in the harness, and
+  it makes client-side comparison unnecessary in the common case.
+  Date: 2026-11-26
+- Decision: Number the ADR 0004, not 0003 as this plan first said.
+  Rationale: 0003 records the harness decision made during plan 3.
+  Date: 2026-11-26
+- Decision: Add source-map rows for the two Keiro patterns this catalog builds on
+  (`reads-query-and-live-updates` and `commands-outcomes-and-visibility`).
+  Rationale: they are baselines the patterns name, and the map is the coverage boundary.
+  Date: 2026-11-26
+- Decision: The `subscription-flow-implementation` row moves from `gap` to `supplements`.
+  Rationale: a federated subscription through the gateway runtime is now executed.
+  Date: 2026-11-26
 
 
 ## Outcomes & Retrospective
 
-(To be filled during and after implementation.)
+Completed 2026-11-26. Four patterns are published: query-first screens, batching and authorization
+fan-in, change signals and attachment, and node and connection subscriptions. The evidence is an
+ordering model that `just check-docs` runs, and fourteen harness checks on live behavior, three of
+which reproduce a defect.
+
+The patterns differ from the plan and from Madoguchi's draft in ways that matter to a platform: the
+rule is attach-then-read, each event renews the read scope, waits end on abort, `visibleAsOf` is a
+structured position, and only boundaries that cannot be repaired by a read end with
+`RESYNC_REQUIRED`.
+
+Still open, and stated in the patterns: signals crossing a process boundary and the gap check on them,
+token expiry, edge-removed subscriptions, the WebSocket transport, and everything a Relay client does
+with these payloads. No friction entries were recorded under this plan.
 
 
 ## Context and Orientation

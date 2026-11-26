@@ -136,6 +136,12 @@ export function conversationsSubgraph() {
       body: t.exposeString('body', { nullable: false }),
       revision: t.exposeInt('revision', { nullable: false }),
       author: t.field({ type: Principal, resolve: (m) => ({ id: encodeGlobalID('Principal', m.authorId) }) }),
+      // A capability field: one queued check per object, sent as one batch.
+      viewerCanEdit: t.boolean({
+        nullable: false,
+        resolve: (m, _args, context) =>
+          context.serving.scope.authorization.check(context.serving.principalId, 'can_edit', encodeGlobalID('Message', m.id)),
+      }),
     }),
   });
   b.asEntity(Message, {
@@ -169,7 +175,11 @@ export function conversationsSubgraph() {
         {
           // the owner position the page was read at
           fields: (c) => ({
-            visibleAsOf: c.string({ nullable: false, resolve: (connection) => `conversations:${(connection as unknown as { asOf: number }).asOf}` }),
+            visibleAsOf: c.field({
+              type: b.ReadPosition,
+              nullable: false,
+              resolve: (connection) => ({ scope: 'conversations', sequence: (connection as unknown as { asOf: number }).asOf }),
+            }),
           }),
         },
       ),
@@ -194,7 +204,7 @@ export function conversationsSubgraph() {
       replayed: t.exposeBoolean('replayed', { nullable: false }),
       message: t.field({ type: Message, nullable: true, resolve: (p, _args, context) => loadMessage(context, p.messageId) }),
       thread: t.field({ type: Thread, nullable: true, resolve: (p, _args, context) => loadThread(context, p.threadId) }),
-      visibleAsOf: t.string({ nullable: false, resolve: (p) => `conversations:${p.revision}` }),
+      visibleAsOf: t.field({ type: b.ReadPosition, nullable: false, resolve: (p) => ({ scope: 'conversations', sequence: p.revision }) }),
     }),
   });
   b.mutationType({});
@@ -234,7 +244,7 @@ export function conversationsSubgraph() {
     fields: (t) => ({
       cursor: t.string({ nullable: false, resolve: (e) => cursorOf(e.row.id) }),
       node: t.field({ type: Message, nullable: false, resolve: (e) => e.row }),
-      visibleAsOf: t.string({ nullable: false, resolve: (e) => `conversations:${e.asOf}` }),
+      visibleAsOf: t.field({ type: b.ReadPosition, nullable: false, resolve: (e) => ({ scope: 'conversations', sequence: e.asOf }) }),
     }),
   });
   b.subscriptionType({});
@@ -332,12 +342,12 @@ export function nodeHubSubgraph(manifests: SubgraphManifest[], opts: { confirmWi
       resolve: (_root, args, context) => args.ids.map((id) => toRef(context, String(id))) as never,
     }),
   );
-  type Update = { ref: Ref; visibleAsOf: string | null };
+  type Update = { ref: Ref; visibleAsOf: { scope: string; sequence: number } | null };
   const NodeUpdate = b.objectRef<Update>('NodeUpdate').implement({
     fields: (t) => ({
       node: t.field({ type: Node, nullable: false, resolve: (u) => u.ref as never }),
-      // null on the attach snapshot: the snapshot is whatever the owner's read model holds now
-      visibleAsOf: t.string({ nullable: true, resolve: (u) => u.visibleAsOf }),
+      // The position the change signal announced. Null on the attach snapshot, which no signal announced.
+      visibleAsOf: t.field({ type: b.ReadPosition, nullable: true, resolve: (u) => u.visibleAsOf }),
     }),
   });
   b.subscriptionType({});
@@ -360,7 +370,7 @@ export function nodeHubSubgraph(manifests: SubgraphManifest[], opts: { confirmWi
             while (true) {
               const result = await iterator.next();
               if (result.done) return;
-              yield { ref: first, visibleAsOf: `${result.value.owner}:${result.value.ownerRevision}` };
+              yield { ref: first, visibleAsOf: { scope: result.value.owner, sequence: result.value.ownerRevision } };
             }
           } finally {
             await iterator.return?.();
@@ -381,7 +391,7 @@ export function nodeHubSubgraph(manifests: SubgraphManifest[], opts: { confirmWi
             const ref = await toRef(context, globalID);
             if (!ref) throw new GraphQLError('Forbidden', { extensions: { code: 'FORBIDDEN' } });
             // After a reset the snapshot is still correct: a node event is a full re-read.
-            yield { ref, visibleAsOf: `${signal.owner}:${signal.ownerRevision}` };
+            yield { ref, visibleAsOf: { scope: signal.owner, sequence: signal.ownerRevision } };
           }
         } finally {
           await attachment.close();

@@ -64,6 +64,12 @@ PASS request context: one object is built per operation and reaches every subgra
 PASS batching: loaders keyed by owner operation and one authorization batcher are shared across subgraphs
   obs  owner calls: directory.principalsGetMany(p1) ; authorization.batchCheck(1) ; documents.getMany(d1) ; conversations.threadByDocumentMany(d1) ; authorization.batchCheck(1) ; conversations.threadsGetMany(t1) ; conversations.messagesByThread(t1,after=null,limit=21) ; directory.principalsGetMany(p2)
   obs  authorization flushes: 2 (one per wave of dependent checks)
+PASS capability fields: one check per row is sent as one authorization call
+  obs  authorization calls: authorization.batchCheck(1) ; authorization.batchCheck(3) (the thread, then three rows together)
+PASS read your writes: the positions of a mutation, the next query and the next event share a scope and an order
+  obs  mutation conversations:4; subscription event conversations:4; later query conversations:4
+PASS authorization unavailable: the read fails closed, and other owners still answer
+  obs  document -> null with "authorization service is down"; the document was never fetched; viewer still resolved
 PASS per-subgraph hook: onSubgraphExecute sees each local execution by subgraph name
   obs  hook saw: directory, documents, conversations, directory
 PASS node hub: node(id) is routed by type and resolved by the owner, with one owner fetch
@@ -89,9 +95,9 @@ PASS nodeUpdated: a snapshot on attach, then one owner-resolved event per change
   obs  one context for the whole subscription, 2 read scopes
   obs  after the client disconnects: 0 listeners remain
 PASS subscription defect: one read scope for the whole subscription serves a stale object
-  obs  the event says visibleAsOf conversations:4 and carries revision 3: the loader cached the thread at attach time
+  obs  the event says visibleAsOf sequence 4 and carries revision 3: the loader cached the thread at attach time
 PASS attachment: a change that lands between the attach and the snapshot is delivered
-  obs  eager attach: snapshot at revision 9, then the signal's event (conversations:9)
+  obs  eager attach: snapshot at revision 9, then the signal's event (sequence 9)
 PASS attachment defect: an iterator that is not yet listening loses the same change
   obs  lazy attach: the snapshot arrives and the signal published before the first next() never does
 PASS connection subscription: edges after the cursor first, then live edges, in order and once
@@ -100,6 +106,10 @@ PASS live boundary ends: RESYNC_REQUIRED on a signal reset, FORBIDDEN on revocat
   obs  reset -> RESYNC_REQUIRED, then complete; revoked -> FORBIDDEN, no data, then complete; unknown -> NOT_FOUND
 PASS nodeUpdated after a signal reset: the next event is still a correct full read
   obs  a node event re-reads the node, so a reset costs nothing: revision 50
+PASS burst: many signals for one boundary are latched into few events, and the last shows the latest state
+  obs  20 signals -> 2 event(s); revisions seen: 29, 29
+PASS owner outage during an event: the subscription ends with an error instead of skipping the change
+  obs  event -> error "conversations owner is down", then complete; no listener left
 PASS cancellation: a client that disconnects aborts the signal the owner calls receive
   obs  context.signal.aborted before the client aborts: false; after: true
 PASS persisted operations: a known document runs by id, an arbitrary document is refused
@@ -110,7 +120,7 @@ PASS plan artifact: the query-planner handler yields a plan per operation and st
 PASS plan artifact: a subscription is planned too, and each event runs the rest of the plan
   obs  event under the query-planner handler: Third by Ada; executions: conversations -> directory
 
-all 25 checks passed
+all 30 checks passed
 ```
 
 ## What the transcript does not show

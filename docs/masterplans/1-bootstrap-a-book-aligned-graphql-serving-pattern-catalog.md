@@ -136,7 +136,7 @@ These cross-repository decisions were consulted:
 | 1 | Bootstrap the OKF catalog contract and source-to-baseline coverage map | docs/plans/1-bootstrap-the-okf-catalog-contract-and-source-to-baseline-coverage-map.md | None | None | Complete |
 | 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Complete |
 | 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Complete |
-| 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Not Started |
+| 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Complete |
 | 5 | Document mutation and operation-governance patterns and verify a worked screen | docs/plans/5-document-mutation-and-operation-governance-patterns-and-verify-a-worked-screen.md | EP-1; EP-4 M3 for M1; EP-3 and EP-4 for M2 | EP-2 | Not Started |
 
 Status values: Not Started, In Progress, Complete, Cancelled.
@@ -204,8 +204,9 @@ handles, or the Keiro catalog's, never the PDF directly.
 
 - EP-3 defines the `node` hub, global IDs, entity ownership, shared value types, the shared
   request context and a read scope;
-- EP-4 defines `visibleAsOf`, a live boundary, a change signal, initial-snapshot attachment and
-  `RESYNC_REQUIRED`;
+- EP-4 defines `visibleAsOf` (a position with a scope and a sequence), a live boundary, a change
+  signal, attachment (attach, then read), the attach snapshot, and the end codes `RESYNC_REQUIRED` and
+  `FORBIDDEN`;
 - EP-5 defines the mutation payload, which reports disposition separately from read visibility, by
   consuming EP-4's `visibleAsOf` and the Keiro catalog's
   `mori://shinzui/keiro-runtime-business-application-patterns/docs/commands-outcomes-and-visibility`.
@@ -286,6 +287,13 @@ friction entries exist.
 - 2026-11-26 (EP-3): the package manager's seven-day release-age rule blocked the releases the corpus
   holds (FRIC-2). Executed evidence is at gateway runtime 2.14.1, and the source cited is 3.0.0. Re-run
   on or after 2026-11-30.
+
+- 2026-11-26 (EP-4): a snapshot on attachment does not close the query-to-subscription gap unless the
+  listener is registered before the snapshot is read. The rule is "attach, then read". It is recorded
+  in ADR 0004, proved over all orderings by `scripts/check-live-attachment.py`, and executed in the
+  harness. EP-5's worked screen follows it.
+- 2026-11-26 (EP-4): `visibleAsOf` is a structured position. EP-5's mutation payload returns the same
+  type, so a caller can compare its write with a later event or page.
 
 ## Decision Log
 

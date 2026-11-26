@@ -6,6 +6,8 @@ okf_version: "0.2"
 
 - [architecture/](architecture/index.md)
 - [composition/](composition/index.md)
+- [live/](live/index.md)
+- [reads/](reads/index.md)
 
 # Navigation
 

@@ -76,6 +76,10 @@ Three details of the runtime's source decide the design:
   `unifiedGraphHandler` option, marked experimental, accepts another, and
   `@graphql-hive/router-runtime` supplies one built on a query planner.
 
+Pothos' dataloader plugin states the lifetime problem this pattern solves: its loaders are stored on
+the context object, so in a subscription "values are cached across the full lifetime of the
+subscription", and `clearAllDataLoaders(context)` resets them.
+
 Upstream tests already execute through local executors: the federation package's subscription test at
 the stitching level, the fusion runtime's test helpers at the graph-manager level, and two runtime
 tests through `createGatewayRuntime` itself. None of them runs a multi-subgraph federation supergraph
@@ -130,14 +134,16 @@ subgraph could still be extracted.
 - the authorization batcher and the decisions it has made.
 
 A query or a mutation has one read scope. **A subscription starts a new read scope before each event
-it emits.** A subscription's context object lives as long as its connection, so anything cached in it
+it emits.** If a subgraph also uses the dataloader plugin's own loadable types, starting a scope calls
+`clearAllDataLoaders(context)` as well. A subscription's context object lives as long as its connection, so anything cached in it
 is served again on the next event. With one scope for the whole subscription, an event announcing a
 change carries the object as it was when the client attached.
 
 ### Loaders are keyed by owner operation
 
 A loader belongs to an owner operation, such as "directory: get principals by ID", not to a subgraph.
-The registry lives in the shared runtime. A principal that three subgraphs need is fetched once per
+The registry lives in the shared runtime. The dataloader plugin's loadable types are scoped to one
+builder, so they cannot be shared between subgraphs. Use them only for data one subgraph alone reads. A principal that three subgraphs need is fetched once per
 read scope, whichever subgraph asks first. A subgraph still uses only the owner clients its manifest
 declares: sharing the cache does not widen what a subgraph may call.
 
@@ -243,6 +249,10 @@ wrapper `01e2ea4e`, gateway runtime 3.0.0), read on disk through Mori:
   not run here.
 - `packages/router-runtime/src/handler.ts` and `src/executor.ts`: the planner-based handler, which
   passes the execution request's context to each subgraph request.
+
+Pothos at upstream commit `ea2666f3b4accd13efeaee2857006f67437c3e1a` (corpus wrapper `ddd8d00c`):
+`packages/plugin-dataloader/README.md`, section "Subscriptions", for the loader lifetime and
+`clearAllDataLoaders`.
 
 Executed, in the [serving harness transcript](../../docs/validation/serving-harness.md), on Hive
 Gateway runtime **2.14.1**, one major version behind the source above:

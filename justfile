@@ -1,6 +1,7 @@
 # Validate without modifying the working tree; optionally pass a Git base and --complete.
 check-docs *args:
     scripts/check-serving-patterns {{args}}
+    python3 scripts/check-live-attachment.py
 
 # Prove the checker rejects broken catalogs, using disposable copies.
 test-checks:

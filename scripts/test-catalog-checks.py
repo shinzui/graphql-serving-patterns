@@ -141,7 +141,21 @@ CASES = ['missing description', 'broken link', 'stale index', 'stale book index'
          'direct pdf citation', 'missing pattern section', 'unlogged change']
 SOURCE_MAP_CASES = ['unfinished coverage', 'invalid disposition']
 
+def check_live_attachment_model():
+    """The ordering model must refuse to call an unsafe attachment rule safe."""
+    script = ROOT / 'scripts/check-live-attachment.py'
+    for rule in ['naive', 'read-then-attach']:
+        result = subprocess.run(['python3', str(script), '--claim', rule], capture_output=True, text=True)
+        if result.returncode == 0 or 'UNSAFE' not in result.stdout:
+            raise AssertionError(f'live attachment model accepted the unsafe rule {rule!r}\n{result.stdout}{result.stderr}')
+    result = subprocess.run(['python3', str(script), '--claim', 'attach-then-read'], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise AssertionError(f'live attachment model rejected the recommended rule\n{result.stdout}{result.stderr}')
+    return 'PASS: live attachment model rejects naive and read-then-attach, and accepts attach-then-read'
+
+
 if __name__ == '__main__':
+    print(check_live_attachment_model(), flush=True)
     cases = CASES + (SOURCE_MAP_CASES if (ROOT / SOURCE_MAP).exists() else [])
     with ThreadPoolExecutor(max_workers=4) as pool:
         for result in pool.map(check, cases):

@@ -38,7 +38,7 @@ const SCREEN = /* GraphQL */ `
       discussion {
         id revision closed
         messages(first: 20) {
-          visibleAsOf
+          visibleAsOf { scope sequence }
           edges { cursor node { id body author { id displayName } } }
           pageInfo { hasNextPage endCursor }
         }
@@ -51,7 +51,7 @@ const POST = /* GraphQL */ `
     postMessage(requestId: $requestId, threadId: $threadId, body: $body) {
       __typename
       ... on MutationPostMessageSuccess {
-        data { replayed visibleAsOf message { id body author { displayName } } thread { id revision } }
+        data { replayed visibleAsOf { scope sequence } message { id body author { displayName } } thread { id revision } }
       }
       ... on MutationRejection { message }
     }
@@ -60,7 +60,7 @@ const POST = /* GraphQL */ `
 const NODE_UPDATED = /* GraphQL */ `
   subscription ThreadUpdated($id: ID!) {
     nodeUpdated(id: $id) {
-      visibleAsOf
+      visibleAsOf { scope sequence }
       node { __typename id ... on Thread { revision closed } }
     }
   }
@@ -68,7 +68,7 @@ const NODE_UPDATED = /* GraphQL */ `
 const EDGE_ADDED = /* GraphQL */ `
   subscription ThreadMessageAdded($threadId: ID!, $after: String) {
     threadMessageEdgeAdded(threadId: $threadId, after: $after) {
-      cursor visibleAsOf node { id body author { displayName } }
+      cursor visibleAsOf { scope sequence } node { id body author { displayName } }
     }
   }
 `;
@@ -137,6 +137,48 @@ await check('batching: loaders keyed by owner operation and one authorization ba
   assert.equal(calls.filter((c) => c.startsWith('conversations.messagesByThread')).length, 1);
   obs(`owner calls: ${calls.join(' ; ')}`);
   obs(`authorization flushes: ${s.contexts[0]!.scope.authorization.flushes} (one per wave of dependent checks)`);
+});
+
+await check('capability fields: one check per row is sent as one authorization call', async (obs) => {
+  const s = createServingGateway();
+  const r = await query(
+    s,
+    `query($id: ID!) { node(id: $id) { ... on Thread { messages(first: 20) { edges { node { id viewerCanEdit } } } } } }`,
+    { id: g('Thread', 't1') },
+  );
+  assert.equal(r.errors, undefined);
+  assert.equal(r.data.node.messages.edges.length, 3);
+  const authorization = s.world.calls.filter((c) => c.startsWith('authorization.batchCheck'));
+  assert.deepEqual(authorization, ['authorization.batchCheck(1)', 'authorization.batchCheck(3)']);
+  obs(`authorization calls: ${authorization.join(' ; ')} (the thread, then three rows together)`);
+});
+
+await check('read your writes: the positions of a mutation, the next query and the next event share a scope and an order', async (obs) => {
+  const s = createServingGateway();
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  await event(sub);
+  await settle();
+  const written = (await query(s, POST, { requestId: 'r-30', threadId: g('Thread', 't1'), body: 'Fourth' })).data.postMessage.data.visibleAsOf;
+  const announced = ((await event(sub)) as { data: any }).data.nodeUpdated.visibleAsOf;
+  const read = (await query(s, SCREEN, { id: g('Document', 'd1') })).data.document.discussion.messages.visibleAsOf;
+  assert.equal(announced.scope, written.scope);
+  assert.equal(read.scope, written.scope);
+  assert.ok(announced.sequence >= written.sequence);
+  assert.ok(read.sequence >= written.sequence);
+  obs(`mutation ${written.scope}:${written.sequence}; subscription event ${announced.scope}:${announced.sequence}; later query ${read.scope}:${read.sequence}`);
+  await sub.close();
+});
+
+await check('authorization unavailable: the read fails closed, and other owners still answer', async (obs) => {
+  const s = createServingGateway();
+  s.world.owners.authorization.batchCheck = async () => {
+    throw new Error('authorization service is down');
+  };
+  const r = await query(s, `query($id: ID!) { viewer { displayName } document(id: $id) { title } }`, { id: g('Document', 'd1') });
+  assert.equal(r.data.document, null);
+  assert.equal(r.data.viewer.displayName, 'Ada');
+  assert.equal(s.world.calls.filter((c) => c.startsWith('documents.getMany')).length, 0);
+  obs(`document -> null with "${r.errors![0].message}"; the document was never fetched; viewer still resolved`);
 });
 
 await check('per-subgraph hook: onSubgraphExecute sees each local execution by subgraph name', async (obs) => {
@@ -222,7 +264,7 @@ await check('mutation: one owner command, a typed result, and the changed nodes 
   const data = r.data.postMessage.data;
   assert.deepEqual(data, {
     replayed: false,
-    visibleAsOf: 'conversations:4',
+    visibleAsOf: { scope: 'conversations', sequence: 4 },
     message: { id: g('Message', 'm4'), body: 'Fourth', author: { displayName: 'Grace' } },
     thread: { id: g('Thread', 't1'), revision: 4 },
   });
@@ -259,7 +301,7 @@ await check('nodeUpdated: a snapshot on attach, then one owner-resolved event pe
   await settle();
   await query(s, POST, { requestId: 'r-10', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
   const second = (await event(sub)) as { data: any };
-  assert.deepEqual(second.data.nodeUpdated, { visibleAsOf: 'conversations:4', node: { __typename: 'Thread', id: g('Thread', 't1'), revision: 4, closed: false } });
+  assert.deepEqual(second.data.nodeUpdated, { visibleAsOf: { scope: 'conversations', sequence: 4 }, node: { __typename: 'Thread', id: g('Thread', 't1'), revision: 4, closed: false } });
   const subscription = s.contexts[0]!;
   assert.ok(s.calls.filter((c) => c.serving === subscription).length >= 3);
   assert.equal(subscription.principalId, 'p1');
@@ -279,10 +321,10 @@ await check('subscription defect: one read scope for the whole subscription serv
   await settle();
   await query(s, POST, { requestId: 'r-11', threadId: g('Thread', 't1'), body: 'Fourth' }, 'p2');
   const second = (await event(sub)) as { data: any };
-  assert.equal(second.data.nodeUpdated.visibleAsOf, 'conversations:4');
+  assert.equal(second.data.nodeUpdated.visibleAsOf.sequence, 4);
   assert.equal(second.data.nodeUpdated.node.revision, 3); // the owner is at 4
   assert.equal(s.world.db.threads.get('t1')!.revision, 4);
-  obs(`the event says visibleAsOf conversations:4 and carries revision ${second.data.nodeUpdated.node.revision}: the loader cached the thread at attach time`);
+  obs(`the event says visibleAsOf sequence 4 and carries revision ${second.data.nodeUpdated.node.revision}: the loader cached the thread at attach time`);
   await sub.close();
 });
 
@@ -299,8 +341,8 @@ await check('attachment: a change that lands between the attach and the snapshot
   const first = (await event(sub)) as { data: any };
   const second = (await event(sub, 500)) as { data: any };
   assert.equal(first.data.nodeUpdated.node.revision, 9); // the snapshot already reads the new state
-  assert.equal(second.data?.nodeUpdated.visibleAsOf, 'conversations:9');
-  obs(`eager attach: snapshot at revision ${first.data.nodeUpdated.node.revision}, then the signal's event (${second.data.nodeUpdated.visibleAsOf})`);
+  assert.equal(second.data?.nodeUpdated.visibleAsOf.sequence, 9);
+  obs(`eager attach: snapshot at revision ${first.data.nodeUpdated.node.revision}, then the signal's event (sequence ${second.data.nodeUpdated.visibleAsOf.sequence})`);
   await sub.close();
 });
 
@@ -376,6 +418,43 @@ await check('nodeUpdated after a signal reset: the next event is still a correct
   assert.equal(next.data.nodeUpdated.node.revision, 50);
   obs(`a node event re-reads the node, so a reset costs nothing: revision ${next.data.nodeUpdated.node.revision}`);
   await sub.close();
+});
+
+await check('burst: many signals for one boundary are latched into few events, and the last shows the latest state', async (obs) => {
+  const s = createServingGateway();
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  await event(sub);
+  await settle();
+  const thread = s.world.db.threads.get('t1')!;
+  for (let revision = 10; revision < 30; revision++) {
+    thread.revision = revision;
+    s.world.publishChange('Thread', 't1', revision);
+  }
+  const seen: number[] = [];
+  for (let next = await event(sub, 300); 'data' in next; next = await event(sub, 300)) seen.push((next as { data: any }).data.nodeUpdated.node.revision);
+  assert.ok(seen.length >= 1 && seen.length < 20, `events: ${seen.length}`);
+  assert.equal(seen.at(-1), 29);
+  assert.deepEqual(seen, [...seen].sort((a, b) => a - b));
+  obs(`20 signals -> ${seen.length} event(s); revisions seen: ${seen.join(', ')}`);
+  await sub.close();
+});
+
+await check('owner outage during an event: the subscription ends with an error instead of skipping the change', async (obs) => {
+  const s = createServingGateway();
+  const sub = await subscribe(s, NODE_UPDATED, { id: g('Thread', 't1') });
+  await event(sub);
+  await settle();
+  s.world.owners.conversations.threadsGetMany = async () => {
+    throw new Error('conversations owner is down');
+  };
+  s.world.publishChange('Thread', 't1', 40);
+  const failed = (await event(sub)) as { errors?: any[]; data?: any };
+  assert.ok(failed.errors?.length);
+  assert.equal(failed.data ?? null, null);
+  assert.deepEqual(await event(sub), { complete: true });
+  await settle();
+  assert.equal(s.world.activeListeners(), 0);
+  obs(`event -> error "${failed.errors![0].message}", then complete; no listener left`);
 });
 
 await check('cancellation: a client that disconnects aborts the signal the owner calls receive', async (obs) => {

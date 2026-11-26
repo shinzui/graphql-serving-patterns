@@ -154,6 +154,38 @@ in  Schema.Project::{
             Schema.DocLocation.LocalFile
               "serving-patterns/composition/in-process-execution-and-request-context.md"
         }
+      , Schema.DocRef::{
+        , key = "reads-query-first-screens"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/reads/query-first-screens.md"
+        }
+      , Schema.DocRef::{
+        , key = "reads-batching-and-authorization-fan-in"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/reads/batching-and-authorization-fan-in.md"
+        }
+      , Schema.DocRef::{
+        , key = "live-change-signals-and-attachment"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/live/change-signals-and-attachment.md"
+        }
+      , Schema.DocRef::{
+        , key = "live-node-and-connection-subscriptions"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/live/node-and-connection-subscriptions.md"
+        }
       ]
     , dependencyRefs =
       [ Schema.MoriRef::{

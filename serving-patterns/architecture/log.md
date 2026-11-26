@@ -2,6 +2,9 @@
 
 ## 2026-11-26
 
+* **Update**: Publish the read and live rows; add rows for the two Keiro patterns this catalog builds on.
+
+
 * **Update**: Publish the composition rows; the gateway runtime row moves from gap to supplements on executed evidence.
 
 * **Update**: Require the upstream commit, not the corpus wrapper commit, for upstream evidence; define executed evidence as a check in the serving harness transcript.

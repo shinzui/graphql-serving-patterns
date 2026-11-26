@@ -194,7 +194,7 @@ export type ChangeSignal = { ref: string; owner: string; ownerRevision: number; 
 type Check = { principal: string | null; permission: string; object: string };
 /** One batcher for every subgraph: checks queued in the same turn go out as one call. */
 export class AuthorizationBatcher {
-  private queue: { check: Check; resolve: (allowed: boolean) => void }[] = [];
+  private queue: { check: Check; resolve: (allowed: boolean) => void; reject: (error: unknown) => void }[] = [];
   flushes = 0;
   constructor(private batchCheck: (checks: Check[]) => Promise<boolean[]>) {}
   private decided = new Map<string, Promise<boolean>>();
@@ -203,8 +203,8 @@ export class AuthorizationBatcher {
     const key = `${principal}|${permission}|${object}`;
     let decision = this.decided.get(key);
     if (!decision) {
-      decision = new Promise<boolean>((resolve) => {
-        if (this.queue.push({ check: { principal, permission, object }, resolve }) === 1)
+      decision = new Promise<boolean>((resolve, reject) => {
+        if (this.queue.push({ check: { principal, permission, object }, resolve, reject }) === 1)
           setImmediate(() => void this.flush());
       });
       this.decided.set(key, decision);
@@ -215,8 +215,13 @@ export class AuthorizationBatcher {
     const batch = this.queue;
     this.queue = [];
     this.flushes++;
-    const results = await this.batchCheck(batch.map((b) => b.check));
-    batch.forEach((b, i) => b.resolve(results[i] ?? false));
+    try {
+      const results = await this.batchCheck(batch.map((b) => b.check));
+      batch.forEach((b, i) => b.resolve(results[i] ?? false));
+    } catch (error) {
+      // Fail closed: an unanswered check is an error, never a permission.
+      batch.forEach((b) => b.reject(error));
+    }
   }
 }
 /** Loaders are keyed by owner operation, not by subgraph, so every subgraph shares them. */
@@ -274,8 +279,19 @@ export function createSubgraphBuilder() {
     },
   });
   builder.queryType({});
-  return builder;
+  // A shared value type: one definition, emitted identically by every subgraph that uses it.
+  const ReadPosition = builder.objectRef<ReadPosition>('ReadPosition').implement({
+    shareable: true,
+    description: 'A position in one owner read model. Two positions compare only when their scopes are equal.',
+    fields: (t) => ({
+      scope: t.exposeString('scope', { nullable: false }),
+      sequence: t.exposeInt('sequence', { nullable: false }),
+    }),
+  } as never);
+  return Object.assign(builder, { ReadPosition });
 }
+/** Where a read stood in one owner's read model. */
+export type ReadPosition = { scope: string; sequence: number };
 export type Builder = ReturnType<typeof createSubgraphBuilder>;
 
 /** What a subgraph declares about itself. The node hub is generated from these. */
