@@ -231,6 +231,8 @@ export function conversationsSubgraph() {
           authorId: principalId,
           body: args.body,
         });
+        if (outcome.kind === 'conflict')
+          throw new GraphQLError('This requestId was used for a different request', { extensions: { code: 'REQUEST_ID_CONFLICT' } });
         if (outcome.kind === 'rejected')
           throw outcome.reason === 'THREAD_CLOSED' ? new ThreadClosed('The thread is closed') : new ThreadNotFound('No such thread');
         return { messageId: outcome.messageId, threadId: args.threadId.id, revision: outcome.revision, replayed: outcome.replayed };

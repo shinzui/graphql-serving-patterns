@@ -60,7 +60,7 @@ export function createWorld(options: { scopePerEvent?: boolean } = {}) {
       ['d2', new Set(['p1'])],
     ]),
     /** conversations owner: request identity to recorded disposition */
-    requests: new Map<string, { messageId: string; revision: number }>(),
+    requests: new Map<string, { messageId: string; revision: number; fingerprint: string }>(),
     conversationsRevision: 3,
   };
   const copy = <T>(row: T | undefined) => (row ? { ...row } : null);
@@ -97,8 +97,11 @@ export function createWorld(options: { scopePerEvent?: boolean } = {}) {
       /** The one command this owner exposes for posting. It decides, records and reports. */
       async postMessage(input: { requestId: string; threadId: string; authorId: string; body: string }) {
         calls.push(`conversations.postMessage(${input.requestId})`);
+        // A request identity names one intent. The same identity with another payload is a caller error.
+        const fingerprint = JSON.stringify([input.threadId, input.authorId, input.body]);
         const earlier = db.requests.get(input.requestId);
-        if (earlier) return { kind: 'accepted' as const, replayed: true, ...earlier };
+        if (earlier && earlier.fingerprint !== fingerprint) return { kind: 'conflict' as const };
+        if (earlier) return { kind: 'accepted' as const, replayed: true, messageId: earlier.messageId, revision: earlier.revision };
         const thread = db.threads.get(input.threadId);
         if (!thread) return { kind: 'rejected' as const, reason: 'THREAD_NOT_FOUND' as const };
         if (thread.closed) return { kind: 'rejected' as const, reason: 'THREAD_CLOSED' as const };
@@ -106,7 +109,7 @@ export function createWorld(options: { scopePerEvent?: boolean } = {}) {
         const messageId = `m${db.messages.size + 1}`;
         db.messages.set(messageId, { id: messageId, threadId: thread.id, authorId: input.authorId, body: input.body, revision });
         thread.revision = revision;
-        db.requests.set(input.requestId, { messageId, revision });
+        db.requests.set(input.requestId, { messageId, revision, fingerprint });
         // The owner publishes a signal only after its read model reflects the change.
         publishChange('Thread', thread.id, revision);
         return { kind: 'accepted' as const, replayed: false, messageId, revision };

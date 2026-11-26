@@ -291,6 +291,15 @@ await check('mutation: an owner rejection is a typed payload member, and a missi
   obs(`closed thread -> ${closed.data.postMessage.__typename}; thread the caller may not see -> ${hidden.data.postMessage.__typename}; no sign-in -> ${anonymous.errors![0].extensions.code}`);
 });
 
+await check('mutation: a requestId reused for a different request is a caller error, and nothing is written', async (obs) => {
+  const s = createServingGateway();
+  await query(s, POST, { requestId: 'r-5', threadId: g('Thread', 't1'), body: 'Fourth' });
+  const conflict = await query(s, POST, { requestId: 'r-5', threadId: g('Thread', 't1'), body: 'Something else' });
+  assert.equal(conflict.errors![0].extensions.code, 'REQUEST_ID_CONFLICT');
+  assert.equal(s.world.db.messages.size, 4);
+  obs(`same requestId, different body -> ${conflict.errors![0].extensions.code}; ${s.world.db.messages.size} messages stored`);
+});
+
 // ------------------------------------------------------------------ live screens
 await check('nodeUpdated: a snapshot on attach, then one owner-resolved event per change', async (obs) => {
   const s = createServingGateway();
@@ -502,6 +511,46 @@ await check('persisted operations: a known document runs by id, an arbitrary doc
   obs(`by id: ${byId.status}; arbitrary document: ${arbitrary.status} "${arbitrary.body.errors![0].message}"; unknown id: ${unknown.status} "${unknown.body.errors![0].message}"`);
 });
 
+await check('persisted operations: a subscription runs by id, and a client-chosen id field can be read', async (obs) => {
+  const store: Record<string, string> = { edges: EDGE_ADDED, screen: SCREEN };
+  const s = createServingGateway({
+    gatewayOptions: {
+      persistedDocuments: {
+        getPersistedOperation: (id: string) => store[id] ?? null,
+        allowArbitraryDocuments: false,
+        // Relay's guide sends the id as a top-level doc_id. The client could also use the default shape.
+        extractPersistedOperationId: (params: { doc_id?: string; extensions?: { persistedQuery?: { sha256Hash?: string } } }) =>
+          params.doc_id ?? params.extensions?.persistedQuery?.sha256Hash ?? null,
+      },
+    },
+  });
+  const response = await (s.gateway as unknown as { fetch: typeof fetch }).fetch('http://edge.local/graphql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream', 'x-principal': 'p1' },
+    body: JSON.stringify({ extensions: { persistedQuery: { version: 1, sha256Hash: 'edges' } }, variables: { threadId: g('Thread', 't1'), after: cursorOf('m2') } }),
+  });
+  const reader = response.body!.getReader();
+  let text = '';
+  while (!text.includes('Third')) text += new TextDecoder().decode((await reader.read()).value);
+  await reader.cancel();
+  const byDocId = await request(s, { doc_id: 'screen', variables: { id: g('Document', 'd1') } } as never);
+  obs(`subscription by id delivered its first edge; doc_id request -> ${byDocId.body.data ? 'ran' : `refused: "${byDocId.body.errors?.[0]?.message}"`}`);
+  assert.ok(text.includes('Third'));
+});
+
+await check('error masking: with masking on, an owner failure reaches the client without the owner message', async (obs) => {
+  const s = createServingGateway({ gatewayOptions: { maskedErrors: true } });
+  s.world.owners.documents.getMany = async () => {
+    throw new Error('connect ECONNREFUSED 10.0.0.7:8443 (documents owner)');
+  };
+  const r = await query(s, `query($id: ID!) { document(id: $id) { title } }`, { id: g('Document', 'd1') });
+  assert.equal(r.data.document, null);
+  assert.ok(!JSON.stringify(r).includes('ECONNREFUSED'));
+  const coded = await query(s, `{ node(id: "!!!") { id } }`);
+  obs(`owner failure -> "${r.errors![0].message}"; a deliberate GraphQLError keeps its code: ${coded.errors![0].extensions?.code}`);
+  assert.equal(coded.errors![0].extensions.code, 'BAD_USER_INPUT');
+});
+
 await check('plan artifact: the query-planner handler yields a plan per operation and still executes locally', async (obs) => {
   const plans: any[] = [];
   const s = createServingGateway({
@@ -532,6 +581,69 @@ await check('plan artifact: a subscription is planned too, and each event runs t
   assert.equal(first.data.threadMessageEdgeAdded.node.author.displayName, 'Ada');
   obs(`event under the query-planner handler: ${first.data.threadMessageEdgeAdded.node.body} by ${first.data.threadMessageEdgeAdded.node.author.displayName}; executions: ${subgraphsCalled(s).join(' -> ')}`);
   await sub.close();
+});
+
+// ------------------------------------------------------------------ the worked screen
+await check('worked screen: a discussion on a document, from query to mutation to subscription, with its failures', async (obs) => {
+  const s = createServingGateway();
+  const threadId = g('Thread', 't1');
+  // 1. One query renders the screen across three owners.
+  const screen = (await query(s, SCREEN, { id: g('Document', 'd1') }, 'p2')).data;
+  const page = screen.document.discussion.messages;
+  assert.equal(page.edges.length, 3);
+  obs(`1 query: "${screen.document.title}", thread ${screen.document.discussion.id}, ${page.edges.length} messages, endCursor ${page.pageInfo.endCursor}, visibleAsOf ${page.visibleAsOf.scope}:${page.visibleAsOf.sequence}`);
+  // 2. After applying the response, subscribe to the two live boundaries.
+  const edges = await subscribe(s, EDGE_ADDED, { threadId, after: page.pageInfo.endCursor }, 'p2');
+  const node = await subscribe(s, NODE_UPDATED, { id: threadId }, 'p2');
+  const snapshot = (await event(node)) as { data: any };
+  assert.equal(snapshot.data.nodeUpdated.node.revision, 3);
+  assert.deepEqual(await event(edges, 200), { timeout: true });
+  obs(`2 subscribe: thread snapshot at revision ${snapshot.data.nodeUpdated.node.revision}; no backlog of edges after the cursor`);
+  // 3. The member posts, and waits for the edge at or past the mutation's position.
+  const posted = (await query(s, POST, { requestId: 'screen-1', threadId, body: 'On it' }, 'p2')).data.postMessage;
+  assert.equal(posted.__typename, 'MutationPostMessageSuccess');
+  const own = ((await event(edges)) as { data: any }).data.threadMessageEdgeAdded;
+  assert.equal(own.node.id, posted.data.message.id);
+  assert.ok(own.visibleAsOf.sequence >= posted.data.visibleAsOf.sequence);
+  const updated = ((await event(node)) as { data: any }).data.nodeUpdated;
+  obs(`3 mutation: accepted, visibleAsOf ${posted.data.visibleAsOf.scope}:${posted.data.visibleAsOf.sequence}; edge event for the same message at ${own.visibleAsOf.sequence}; thread event at revision ${updated.node.revision}`);
+  // 4. Another member posts.
+  await query(s, POST, { requestId: 'other-1', threadId, body: 'Thanks' }, 'p1');
+  const other = ((await event(edges)) as { data: any }).data.threadMessageEdgeAdded;
+  assert.equal(other.node.author.displayName, 'Ada');
+  await event(node);
+  obs(`4 another member: edge "${other.node.body}" by ${other.node.author.displayName}`);
+  // 7 (done here, while access holds). The response to a post is lost: the client sends the same requestId again.
+  const first = (await query(s, POST, { requestId: 'screen-2', threadId, body: 'Did this arrive?' }, 'p2')).data.postMessage.data;
+  const again = (await query(s, POST, { requestId: 'screen-2', threadId, body: 'Did this arrive?' }, 'p2')).data.postMessage.data;
+  assert.equal(again.replayed, true);
+  assert.equal(again.message.id, first.message.id);
+  assert.equal(s.world.calls.filter((c) => c === 'conversations.postMessage(screen-2)').length, 2);
+  await event(edges);
+  await event(node);
+  assert.deepEqual(await event(edges, 200), { timeout: true });
+  obs(`7 lost response: the same requestId again -> replayed=${again.replayed}, the same message ${again.message.id}, and one edge event, not two`);
+  // 6. The owner's signal stream resets.
+  s.world.publishChange('Thread', 't1', 90, true);
+  const reset = (await event(edges)) as { errors: any[] };
+  assert.equal(reset.errors[0].extensions.code, 'RESYNC_REQUIRED');
+  const afterReset = ((await event(node)) as { data: any }).data.nodeUpdated;
+  const refetched = (await query(s, SCREEN, { id: g('Document', 'd1') }, 'p2')).data.document.discussion.messages;
+  const resubscribed = await subscribe(s, EDGE_ADDED, { threadId, after: refetched.pageInfo.endCursor }, 'p2');
+  assert.equal(refetched.edges.length, 6);
+  obs(`6 reset: the edge subscription ends with ${reset.errors[0].extensions.code}; the node subscription re-reads (revision ${afterReset.node.revision}); the client refetches ${refetched.edges.length} messages and resubscribes`);
+  // 5. The member's access is revoked. The next event ends both subscriptions.
+  await settle(); // let the new subscription attach while access still holds
+  s.world.db.viewers.get('d1')!.delete('p2');
+  s.world.publishChange('Thread', 't1', 91);
+  const endedNode = (await event(node)) as { errors: any[]; data?: unknown };
+  const endedEdges = (await event(resubscribed)) as { errors: any[]; data?: unknown };
+  assert.equal(endedNode.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal(endedEdges.errors[0].extensions.code, 'FORBIDDEN');
+  assert.equal((await query(s, SCREEN, { id: g('Document', 'd1') }, 'p2')).data.document, null);
+  obs(`5 revoked: both subscriptions end with ${endedNode.errors[0].extensions.code} and no data; the query now returns document: null`);
+  await settle();
+  assert.equal(s.world.activeListeners(), 0);
 });
 
 console.log(

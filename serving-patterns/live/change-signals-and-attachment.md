@@ -159,7 +159,12 @@ explains: a boundary whose events are full re-reads repairs itself.
 ### Authorization and lifetime
 
 - Authorize at the start, and again on every event. The event's read does this, because the owner's
-  load function checks before it fetches.
+  load function checks before it fetches. A subscriber who loses access therefore stops receiving data
+  at once, and the stream itself ends on the next signal for the boundary. To end it sooner, have the
+  authorization service emit a signal for the boundaries a revocation affects.
+- A client needs no acknowledgment that the attach happened. The snapshot is the acknowledgment for a
+  node. A connection with nothing after its cursor sends nothing, and still loses nothing, because any
+  edge added later is read from that cursor.
 - Use a new read scope for every event, or the subscription serves what it cached when it attached.
 - End every wait on the request's abort signal, or a client that leaves keeps a listener alive.
 - End the subscription when the caller's token expires. An open stream must not outlive the

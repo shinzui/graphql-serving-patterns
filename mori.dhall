@@ -186,6 +186,30 @@ in  Schema.Project::{
             Schema.DocLocation.LocalFile
               "serving-patterns/live/node-and-connection-subscriptions.md"
         }
+      , Schema.DocRef::{
+        , key = "commands-single-owner-mutations"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/commands/single-owner-mutations.md"
+        }
+      , Schema.DocRef::{
+        , key = "operations-persisted-operations-and-plan-artifacts"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/operations/persisted-operations-and-plan-artifacts.md"
+        }
+      , Schema.DocRef::{
+        , key = "examples-discussion-on-a-document"
+        , kind = Schema.DocKind.Pattern
+        , audience = Schema.DocAudience.Module
+        , location =
+            Schema.DocLocation.LocalFile
+              "serving-patterns/examples/discussion-on-a-document.md"
+        }
       ]
     , dependencyRefs =
       [ Schema.MoriRef::{

@@ -67,8 +67,10 @@ FIXTURE_DOCREF = '''      [ Schema.DocRef::{
 
 
 def copy_catalog(work: Path):
-    for name in ['serving-patterns', 'book-notes', 'okf', 'scripts']:
-        shutil.copytree(ROOT / name, work / name)
+    # Concepts link into docs/ (ADRs, validation evidence, friction entries) and fixtures/ (the
+    # evidence harness), so the copy needs them for the link check to pass.
+    for name in ['serving-patterns', 'book-notes', 'okf', 'scripts', 'docs', 'fixtures']:
+        shutil.copytree(ROOT / name, work / name, ignore=shutil.ignore_patterns('node_modules'))
     shutil.copy2(ROOT / 'mori.dhall', work / 'mori.dhall')
 
 

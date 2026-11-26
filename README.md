@@ -12,7 +12,8 @@ bind it: where it does not fit a federated edge over separately owned services, 
 departure. Event-sourcing mechanics stay with `mori://shinzui/keiro-runtime-patterns` and
 `mori://shinzui/keiro-runtime-business-application-patterns`.
 
-Start with [getting started](serving-patterns/getting-started.md). The supporting
+Start with [getting started](serving-patterns/getting-started.md), which maps ten patterns to the
+questions they answer. The supporting
 [book notes](book-notes/index.md) carry the [validation record](book-notes/validation.md). The
 [MasterPlan](docs/masterplans/1-bootstrap-a-book-aligned-graphql-serving-pattern-catalog.md) tracks
 the work.
@@ -32,6 +33,21 @@ just test-checks
 mori register --local
 mori path mori://shinzui/graphql-serving-patterns/docs/getting-started
 ```
+
+`just check-docs` also runs `scripts/check-live-attachment.py`, an ordering model for live screens.
+
+## Executed evidence
+
+`fixtures/serving-harness/` runs the patterns' claims against a real gateway in one process, with fake
+owner services. It needs network access once, to install its pinned packages.
+
+```bash
+just verify-harness
+```
+
+Its recorded transcript is [`docs/validation/serving-harness.md`](docs/validation/serving-harness.md).
+Run it before changing a pattern's Evidence section, and replace the transcript when its pinned
+versions change. `just check-docs` does not run it.
 
 Checks run in a temporary copy and never rewrite the working tree. To refresh the generated indexes on
 purpose, run `okf index serving-patterns --write --okf-version 0.2` and

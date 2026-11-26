@@ -90,6 +90,8 @@ PASS mutation: one owner command, a typed result, and the changed nodes with a p
   obs  the same requestId again: replayed=true, same message, nothing written twice
 PASS mutation: an owner rejection is a typed payload member, and a missing sign-in is a top-level error
   obs  closed thread -> ThreadClosed; thread the caller may not see -> ThreadNotFound; no sign-in -> UNAUTHENTICATED
+PASS mutation: a requestId reused for a different request is a caller error, and nothing is written
+  obs  same requestId, different body -> REQUEST_ID_CONFLICT; 4 messages stored
 PASS nodeUpdated: a snapshot on attach, then one owner-resolved event per change
   obs  subgraph executions for the subscription: node -> conversations -> conversations
   obs  one context for the whole subscription, 2 read scopes
@@ -114,13 +116,25 @@ PASS cancellation: a client that disconnects aborts the signal the owner calls r
   obs  context.signal.aborted before the client aborts: false; after: true
 PASS persisted operations: a known document runs by id, an arbitrary document is refused
   obs  by id: 200; arbitrary document: 200 "PersistedQueryOnly"; unknown id: 200 "PersistedQueryNotFound"
+PASS persisted operations: a subscription runs by id, and a client-chosen id field can be read
+  obs  subscription by id delivered its first edge; doc_id request -> ran
+PASS error masking: with masking on, an owner failure reaches the client without the owner message
+  obs  owner failure -> "Unexpected error."; a deliberate GraphQLError keeps its code: BAD_USER_INPUT
 PASS plan artifact: the query-planner handler yields a plan per operation and still executes locally
   obs  plan root: QueryPlan; fetches by subgraph, in plan order: documents -> directory -> conversations -> directory
   obs  executed locally: documents -> directory -> conversations -> directory
 PASS plan artifact: a subscription is planned too, and each event runs the rest of the plan
   obs  event under the query-planner handler: Third by Ada; executions: conversations -> directory
+PASS worked screen: a discussion on a document, from query to mutation to subscription, with its failures
+  obs  1 query: "Quarterly plan", thread VGhyZWFkOnQx, 3 messages, endCursor bTM, visibleAsOf conversations:3
+  obs  2 subscribe: thread snapshot at revision 3; no backlog of edges after the cursor
+  obs  3 mutation: accepted, visibleAsOf conversations:4; edge event for the same message at 4; thread event at revision 4
+  obs  4 another member: edge "Thanks" by Ada
+  obs  7 lost response: the same requestId again -> replayed=true, the same message TWVzc2FnZTptNg, and one edge event, not two
+  obs  6 reset: the edge subscription ends with RESYNC_REQUIRED; the node subscription re-reads (revision 6); the client refetches 6 messages and resubscribes
+  obs  5 revoked: both subscriptions end with FORBIDDEN and no data; the query now returns document: null
 
-all 30 checks passed
+all 34 checks passed
 ```
 
 ## What the transcript does not show

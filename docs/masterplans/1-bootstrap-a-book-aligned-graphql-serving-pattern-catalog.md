@@ -137,7 +137,7 @@ These cross-repository decisions were consulted:
 | 2 | Page-check the book's GraphQL and live-query passages | docs/plans/2-page-check-the-book-s-graphql-and-live-query-passages.md | EP-1 | None | Complete |
 | 3 | Document schema composition and in-process execution patterns | docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md | EP-1 | EP-2 | Complete |
 | 4 | Document query-first read and live-screen subscription patterns | docs/plans/4-document-query-first-read-and-live-screen-subscription-patterns.md | EP-1; EP-2; EP-3 M1 for M3 only | None | Complete |
-| 5 | Document mutation and operation-governance patterns and verify a worked screen | docs/plans/5-document-mutation-and-operation-governance-patterns-and-verify-a-worked-screen.md | EP-1; EP-4 M3 for M1; EP-3 and EP-4 for M2 | EP-2 | Not Started |
+| 5 | Document mutation and operation-governance patterns and verify a worked screen | docs/plans/5-document-mutation-and-operation-governance-patterns-and-verify-a-worked-screen.md | EP-1; EP-4 M3 for M1; EP-3 and EP-4 for M2 | EP-2 | Complete |
 
 Status values: Not Started, In Progress, Complete, Cancelled.
 Hard Deps and Soft Deps reference other rows by their # prefix (e.g., EP-1, EP-3).
@@ -221,32 +221,35 @@ of query, attachment and change, showing that initial-snapshot attachment loses 
 catalog's `scripts/check-screen-handoff.py` is the precedent.
 
 **ADRs.** EP-1 recorded the catalog boundary and source layering (ADR 0001) and the Relay sourcing
-choice (ADR 0002). EP-4
-records the live-screen attachment rule. At completion, EP-5 distills the remaining durable decisions.
+choice (ADR 0002). EP-3 recorded the evidence harness (ADR 0003). EP-4 recorded the live-screen
+attachment rule (ADR 0004). EP-5 recorded the mutation result (ADR 0005) and operation governance
+(ADR 0006).
+
+**Evidence (owner EP-3).** `fixtures/serving-harness/` and its transcript
+`docs/validation/serving-harness.md` are the only meaning of "executed" in a pattern. A plan that
+changes a recommendation the harness covers changes the harness in the same commit.
 
 ## Progress
 
-EP-1 is Complete as of 2026-11-25, and its acceptance was re-verified against the working tree the
-same day:
+All five child plans are Complete as of 2026-11-26. The catalog holds ten patterns, a navigation page,
+the authoring contract, the source map and six book notes.
 
-- `just check-docs` passes (4 concepts across 2 bundles, 36 source-map rows), with and without a Git
-  base, and `mori validate` reports no violations;
-- `just test-checks` passes all ten rejection fixtures;
-- `just check-docs --complete` fails on the first planned row, as intended until EP-3 to EP-5 publish;
-- the four concept URIs and all 19 first-party `mori://shinzui/…` URIs in the source map resolve with
-  `mori path`. Scoped upstream package URIs still do not resolve with the installed Mori;
-- `okf-profiles` v0.25.0 is still the latest tag, and the corpus revisions are unchanged;
-- the 30 planned source-map rows point at the nine destination files that EP-3, EP-4 and EP-5 name;
-- `master` matches `origin/master` on the private GitHub repository. There is no CI.
+- `just check-docs HEAD --complete` passes: 19 concepts across 2 bundles, 45 source-map rows (39
+  published, 6 inherited), and the live-attachment ordering model.
+- `just test-checks` passes: ten rejection fixtures, and the model's refusal of two unsafe rules.
+- `just verify-harness` passes 34 checks, including the worked screen and five that reproduce a
+  defect.
+- ADRs 0001 to 0006 are accepted. Two friction entries are triaged.
+- The project is registered locally with Mori. Nothing is pushed beyond what the user pushed before,
+  and there is no CI.
 
-One correction is open before any pattern cites upstream evidence: the authoring contract's example
-revision (`01e2ea4e`) is a corpus wrapper commit. EP-3 M1 is the first consumer, so it changes the
-contract to require the upstream commit (see Integration Points) before it publishes its first
-pattern. That strengthens the contract and does not weaken the checker.
+Open after completion, none of it blocking:
 
-EP-2 is ready to start: the PDF's SHA-256 matches, and `pdftotext` and `pdftoppm` are installed. EP-3
-can also start, since it only soft-depends on EP-2. Nothing in EP-2 to EP-5 has been started, and no
-friction entries exist.
+- re-run the harness at Hive Gateway runtime 3.0.0 on or after 2026-11-30, when the release-age rule
+  allows it, and replace the transcript;
+- measure the overhead of in-process federation against a single schema, per platform;
+- verify client-side behavior once `facebook/relay` is in the Mori corpus (ADR 0002);
+- implement the architecture checks the adapter pattern describes.
 
 ## Surprises & Discoveries
 
@@ -295,6 +298,20 @@ friction entries exist.
 - 2026-11-26 (EP-4): `visibleAsOf` is a structured position. EP-5's mutation payload returns the same
   type, so a caller can compare its write with a later event or page.
 
+- 2026-11-26 (EP-5): Hive Gateway has two handlers. The default has no plan object, only a delegation
+  trace. The query-planner handler yields a plan and is selected by an option upstream marks
+  experimental. The operations pattern keeps the two apart.
+- 2026-11-26 (EP-5): Relay's persisted-queries guide does not mention subscriptions. Whether a Relay
+  build persists them is unverified, and is the kind of client claim ADR 0002 defers.
+- 2026-11-26 (EP-5): `just test-checks` failed from the commit that published the composition patterns
+  until this plan's last commit. The rejection fixtures copied only part of the repository, and the new
+  patterns link into `docs/` and `fixtures/`, so every fixture failed on a broken link before reaching
+  the fault it tests. It went unnoticed because the check was run through a pipe that counted lines
+  and hid the exit status. The copy now includes both directories, and all eleven cases pass. When a
+  check gates a claim, read its exit status.
+- 2026-11-26 (all plans): the same surface cost effort only once. FRIC-1 and FRIC-2 were both met in
+  EP-3 and did not recur, because the harness pins were fixed there.
+
 ## Decision Log
 
 - Decision: Cite the Keiro catalog's page-checked book notes and add notes only for the GraphQL
@@ -327,4 +344,58 @@ friction entries exist.
 
 ## Outcomes & Retrospective
 
-(To be filled during and after implementation.)
+Completed 2026-11-26.
+
+**What exists.** A validated catalog of ten patterns for serving a GraphQL product API over
+GraphQL-agnostic owner services: three on composition, two on reads, two on live screens, one on
+mutations, one on operation governance, and one worked screen that uses the other nine. Each pattern
+names its baseline, says where it follows or departs from the book, and separates what was read in
+upstream source from what was executed here. Six book notes back every book claim with printed and PDF
+pages. A source map accounts for 45 sources. Six ADRs hold the durable decisions.
+
+**What changed along the way.** The plan was for documentation with gaps marked. Two things changed
+that.
+
+First, checking the book overturned an assumption the plan was built on. The book does cover
+federation, in chapter 15, over services that each expose GraphQL. The composition patterns therefore
+diverge from a passage, with reasons, and not from silence.
+
+Second, the user asked for the patterns to be right because two platforms will use them, and source
+reading could not settle the questions that mattered. An executed harness was added (ADR 0003),
+against the original exclusion of any proof of concept. It found five designs that were wrong as
+written, three of them in the plan and two in the harness's own first draft:
+
+- a node hub that routes without asking the owner invents objects for missing or hidden IDs;
+- a subscription keeps one context, so request-scoped caches go stale after its first event;
+- a snapshot read before the listener exists loses the change in between, and a pub/sub iterator that
+  has not been read is not listening;
+- a subscription waiting for a signal does not see its client disconnect;
+- a `nodes` resolver that awaits all IDs together fails the whole list when one owner is down.
+
+Each is now a rule in a pattern and a check in the harness.
+
+**Where the patterns differ from the first consumer's draft.** `mori://shinzui/madoguchi/docs/initial-spec`
+was written before this work. It should be revised in these places: the hub confirms with the owner;
+a subscription renews its read scope for each event and ends its waits on abort; the attachment rule
+is attach, then read; `visibleAsOf` is a position with a scope and a sequence; a mutation takes a
+`requestId` and may return the changed nodes; `@apollo/subgraph` is pinned below 2.15 for
+`@pothos/plugin-federation` 4.5.4; and a plan artifact exists only under the query-planner handler.
+That repository was not changed.
+
+**What is not established.** The catalog says this in each pattern, and it bears repeating here:
+
+- the harness ran Hive Gateway runtime 2.14.1, one major version behind the 3.0.0 source the patterns
+  cite, because the package manager's release-age rule was respected (FRIC-2);
+- nothing measures cost. Whether in-process federation is cheap enough against a single schema is the
+  largest open question, and each platform has to answer it with its own operations;
+- no Relay client and no real owner service has run any of it.
+
+**Friction.** Two entries, both under EP-3 and both accepted: FRIC-1, the Pothos federation plugin
+failing to load with `@apollo/subgraph` 2.15 or later, and FRIC-2, the release-age rule. Neither
+recurred under a later plan.
+
+**Lessons.** For a pattern catalog, executed evidence was worth more than its cost: every design that
+turned out wrong had read correctly. A check that switches a safeguard off and asserts the wrong
+result is the most useful kind, because it keeps the reason for a rule next to the rule. And a
+deliberate guardrail, such as the release-age rule, is better honored and recorded than worked around:
+the evidence is weaker by one version and its limits are known.

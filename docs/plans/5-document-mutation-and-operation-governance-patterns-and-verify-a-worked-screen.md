@@ -16,6 +16,11 @@ provenance:
       at: 2026-11-25T23:37:04Z
       mode: "update"
       note: "Name the upstream commit beside each corpus wrapper commit."
+    - model: "claude-fable-5-2"
+      harness: "claude-code"
+      at: 2026-11-26T00:29:07Z
+      mode: "implement"
+      note: "Implement M1 and M2: mutation and operations patterns, the worked screen, ADRs 0005 and 0006."
 ---
 
 # Document mutation and operation-governance patterns and verify a worked screen
@@ -49,27 +54,79 @@ passes.
 
 ## Progress
 
-- [ ] M1: `serving-patterns/commands/single-owner-mutations.md` and
+- [x] M1: `serving-patterns/commands/single-owner-mutations.md` and
       `serving-patterns/operations/persisted-operations-and-plan-artifacts.md` are published and pass
-      `just check-docs`.
-- [ ] M2: `serving-patterns/examples/discussion-on-a-document.md` and
+      `just check-docs`. Accepted 2026-11-26.
+- [x] M2: `serving-patterns/examples/discussion-on-a-document.md` and
       `docs/validation/serving-flow.md` are published. `just check-docs --complete` passes, ADRs are
-      distilled, and the MasterPlan's Outcomes & Retrospective is written.
+      distilled, and the MasterPlan's Outcomes & Retrospective is written. Accepted 2026-11-26:
+      `just check-docs HEAD --complete` reports 19 concepts and 45 source-map rows with complete
+      coverage, `just verify-harness` passes 34 checks including the worked screen, and ADRs 0005 and
+      0006 are recorded.
 
 
 ## Surprises & Discoveries
 
-(None yet.)
+- **Hive Gateway can produce a real query plan**, through `unifiedGraphHandler` from
+  `@graphql-hive/router-runtime` and its `useQueryPlan` plugin. The harness ran it with the same local
+  executors and the same result as the default handler. The default handler has no plan, only a
+  delegation trace. The operations pattern names both and tells them apart.
+- **Relay's persisted-queries guide covers queries and mutations and does not mention
+  subscriptions** (version v21.0.1, read 2026-11-26). The pattern does not claim that the compiler
+  persists them, and tells a platform to check.
+- **A refused document came back with HTTP status 200** and an error in the body, at gateway runtime
+  2.14.1. A client has to read the body.
+- **A complexity limit declared in a subgraph sees only that subgraph's part of an operation.** A
+  limit on the client's operation belongs in a gateway plugin.
+- **A changed node in a mutation result can be stale** when it comes from a plain read after the
+  command. The pattern orders three sources by trust, and allows node fields only from the first two.
+- **Revocation ends a subscription on the next signal**, not at the moment of revocation. The live
+  pattern now says so, and says how to end it sooner.
+- **`just test-checks` had been failing since plan 3's patterns were published.** The fixtures copied
+  only `serving-patterns/`, `book-notes/`, `okf/` and `scripts/`, and the patterns link into `docs/` and
+  `fixtures/`. Each fixture stopped at a broken link. Plan 4's Progress note that `just test-checks`
+  proved the model's rejections was true only of the model case, which runs first. Fixed here by
+  copying both directories. All eleven cases pass with exit status 0.
+- The worked screen subscribes to the thread, not the document as this plan first said. In the example
+  only the conversations owner emits signals, which shows the rule that a subscription is offered only
+  where an owner can push.
 
 
 ## Decision Log
 
-(None yet.)
+- Decision: A repeated `requestId` returns the original outcome, marked as replayed. A reuse with a
+  different request is a caller error.
+  Rationale: it is the Keiro pattern's contract and the alternative the book names, and it lets a
+  caller recover from a lost response with one call. Recorded in
+  [ADR 0005](../adr/0005-report-a-mutation-as-one-owner-command-with-a-typed-result.md).
+  Date: 2026-11-26
+- Decision: Recommend the default stitching handler to start, with a delegation trace as the artifact,
+  and the planner handler after a platform has measured it.
+  Rationale: upstream marks the option that selects the planner handler as experimental. Recorded in
+  [ADR 0006](../adr/0006-govern-operations-by-a-persisted-set-and-a-recorded-trace.md).
+  Date: 2026-11-26
+- Decision: The worked screen is executed, as one harness check, and
+  `docs/validation/serving-flow.md` says so. This replaces the plan's instruction to claim no running
+  gateway.
+  Rationale: ADR 0003 made the harness the catalog's executed evidence.
+  Date: 2026-11-26
+- Decision: Add source-map rows for the Madoguchi specification and the Relay persisted-queries guide.
+  Rationale: both are sources the last patterns draw on.
+  Date: 2026-11-26
 
 
 ## Outcomes & Retrospective
 
-(To be filled during and after implementation.)
+Completed 2026-11-26. The mutation pattern, the operations pattern and the worked screen are
+published, and the catalog's coverage is complete: 45 source-map rows, 39 published and 6 inherited.
+The worked screen runs end to end in the harness, seven steps with their failures.
+
+What stayed open is stated where a reader will meet it. The mutation pattern does not show the no-op
+and pending dispositions or an owner whose read model lags. The operations pattern shows no
+measurement of overhead, which is the largest open question in the catalog. Nothing has been run with
+a Relay client or a real owner.
+
+No friction entries were recorded under this plan. ADRs 0005 and 0006 hold its durable decisions.
 
 
 ## Context and Orientation
@@ -86,7 +143,7 @@ done:
 M2 also needs `docs/plans/3-document-schema-composition-and-in-process-execution-patterns.md` and that
 plan 4 Complete. Link to their patterns; never restate their definitions. Read ADR
 `docs/adr/0001-ground-serving-patterns-in-the-book-and-upstream-sources.md` (the book grounds but does
-not bind) and ADR `docs/adr/0003-attach-live-screens-with-an-initial-snapshot.md`.
+not bind) and ADR `docs/adr/0004-attach-live-screens-before-reading-their-snapshot.md`.
 
 Terms in plain language:
 

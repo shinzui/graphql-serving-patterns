@@ -2,6 +2,9 @@
 
 ## 2026-11-26
 
+* **Update**: Publish the command, operations and example rows; add rows for the Madoguchi specification and the Relay persisted-queries guide. Every row is now published or inherited.
+
+
 * **Update**: Publish the read and live rows; add rows for the two Keiro patterns this catalog builds on.
 
 
